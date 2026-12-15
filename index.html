@@ -28,6 +28,7 @@
         <a href="https://huggingface.co/koivualeksi" target="_blank" rel="noopener">Hugging Face</a>
         <a href="https://www.linkedin.com/in/aleksikoivu/" target="_blank" rel="noopener">LinkedIn</a>
         <a href="https://x.com/koivualeksi" target="_blank" rel="noopener">X</a>
+        <a href="#writing">Writing</a>
       </nav>
     </header>
 
@@ -92,21 +93,37 @@
             <a href="https://github.com/koivualeksi/htmlsift-research" target="_blank" rel="noopener">Research &amp; Training</a>
             <span aria-hidden="true">·</span>
             <a href="https://pypi.org/project/htmlsift/" target="_blank" rel="noopener">PyPI</a>
-            <!-- TODO: uncomment once the HF Community Blog post is published
             <span aria-hidden="true">·</span>
-            <a href="https://huggingface.co/blog/koivualeksi/..." target="_blank" rel="noopener">Technical Blog Post</a>
-            -->
+            <a href="blog/htmlsift-pipelines/">Technical Blog Post</a>
           </div>
         </div>
       </article>
     </section>
 
+    <section class="section" id="writing">
+      <h2>Writing</h2>
+      <div class="project-list">
+        <a class="project-item" href="blog/htmlsift-pipelines/">
+          <div class="project-head">
+            <span class="project-title prose-title">Fast ML HTML Extraction on CPU: Testing htmlsift in FineWeb &amp; NeMo Curator</span>
+            <span class="meta">Dec 2026</span>
+          </div>
+          <p>
+            30,000 Common Crawl pages through unmodified <code>datatrove</code> (FineWeb /
+            FineWeb-2) and <code>NVIDIA NeMo Curator 1.4.0</code> — 1.95× and 1.55× faster than
+            Trafilatura on CPU, +20.3% EN / +20.1% multilingual FineWeb tokens, and highest English
+            DCLM/Edu yield in Curator.
+          </p>
+        </a>
+      </div>
+    </section>
+
     <section class="section">
       <h2>Other Public Work</h2>
       <div class="project-list">
-        <div class="project-item">
+        <a class="project-item" href="https://github.com/koivualeksi/finextract" target="_blank" rel="noopener">
           <div class="project-head">
-            <a href="https://github.com/koivualeksi/finextract" target="_blank" rel="noopener">finextract</a>
+            <span class="project-title">finextract</span>
             <span class="meta">RAG · pgvector · DSPy</span>
           </div>
           <p>
@@ -115,11 +132,11 @@
             rerank + max-coverage selection) hitting 98.3% cell-accuracy at $0.003/doc (~280×
             cheaper than full-PDF flagship calls).
           </p>
-        </div>
+        </a>
 
-        <div class="project-item">
+        <a class="project-item" href="https://github.com/koivualeksi/classification-comparison" target="_blank" rel="noopener">
           <div class="project-head">
-            <a href="https://github.com/koivualeksi/classification-comparison" target="_blank" rel="noopener">classification-comparison</a>
+            <span class="project-title">classification-comparison</span>
             <span class="meta">XLM-R · QLoRA · 114k URLs</span>
           </div>
           <p>
@@ -128,7 +145,7 @@
             (0.9848 macro-F1) and QLoRA <code>Qwen 2.5-1.5B</code> (0.37 → 0.98 in 1 epoch)
             substantially outperformed frontier LLMs (0.85–0.86).
           </p>
-        </div>
+        </a>
       </div>
     </section>
 

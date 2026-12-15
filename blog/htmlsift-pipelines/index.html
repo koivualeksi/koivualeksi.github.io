@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fast ML HTML Extraction on CPU: Testing htmlsift in FineWeb &amp; NeMo Curator — Aleksi Koivu</title>
+  <meta name="description" content="Stress-testing htmlsift mini (43 MB int8 ONNX CPU HTML extractor) inside unmodified FineWeb, FineWeb-2, and NVIDIA NeMo Curator pipelines on 30,000 Common Crawl pages.">
+  <meta property="og:title" content="Fast ML HTML Extraction on CPU: Testing htmlsift in FineWeb & NeMo Curator">
+  <meta property="og:description" content="43 MB Apache-2.0 CPU ML HTML extractor stress-tested on 30k Common Crawl pages in unmodified datatrove (FineWeb/FineWeb-2) and NVIDIA NeMo Curator 1.4.0.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://koivualeksi.github.io/blog/htmlsift-pipelines/">
+  <meta property="og:image" content="https://koivualeksi.github.io/blog/htmlsift-pipelines/assets/nemo_curator_4way.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fast ML HTML Extraction on CPU: Testing htmlsift in FineWeb & NeMo Curator">
+  <meta name="twitter:description" content="43 MB Apache-2.0 CPU ML HTML extractor stress-tested on 30k Common Crawl pages in unmodified FineWeb & NeMo Curator.">
+  <meta name="twitter:image" content="https://koivualeksi.github.io/blog/htmlsift-pipelines/assets/nemo_curator_4way.png">
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <div class="article-layout">
+  <main>
+    <a class="back-link" href="../../">← Aleksi Koivu</a>
+
+    <article class="prose">
+      <header class="post-header">
+        <h1>Fast ML HTML Extraction on CPU: Testing <code>htmlsift</code> in FineWeb &amp; NeMo Curator</h1>
+        <div class="post-meta">
+          <span>Aleksi Koivu</span>
+          <span aria-hidden="true">·</span>
+          <span>December 2026</span>
+          <span aria-hidden="true">·</span>
+          <span>htmlsift 0.4.0 · CC-MAIN-2026-43 (30,000 pages)</span>
+        </div>
+      </header>
+
+      <p>
+        Most web extraction stacks (scraping, RAG, or LLM pre-training) still run on rule-based HTML
+        extractors like <code>trafilatura</code>, <code>resiliparse</code>, <code>jusText</code>, or
+        <code>readability</code>. They are fast and cheap, which is why they're everywhere, but they
+        break on messy layouts or leak boilerplate that downstream filters and deduplication have to
+        clean up. On the other end, recent LLM-based extractors (<code>MinerU-HTML</code>,
+        <code>Dripper</code>) score well on benchmarks, but need GPUs and run at ~1–2 pages/s.
+      </p>
+
+      <p>
+        I built <a href="https://github.com/koivualeksi/htmlsift" target="_blank" rel="noopener"><code>htmlsift</code></a>
+        (Apache-2.0) as a general-purpose ML HTML main-content extractor that runs on CPU. The default
+        <code>mini</code> model is a <strong>43 MB int8 ONNX line classifier</strong>
+        (~33 ms/page on 1 CPU thread, <code>lxml</code>-only, no PyTorch or GPL
+        dependencies). It takes raw HTML and outputs clean <code>text</code>, <code>markdown</code>,
+        or <code>html</code>. There is also a 311M <code>base</code> model for GPU workloads.
+      </p>
+
+      <div class="callout">
+        <p><strong>Try it / Reproduce it:</strong></p>
+        <ul>
+          <li><strong>Live demo:</strong> <a href="https://huggingface.co/spaces/koivualeksi/htmlsift" target="_blank" rel="noopener">huggingface.co/spaces/koivualeksi/htmlsift</a> (side-by-side vs. Trafilatura, Readability, Resiliparse)</li>
+          <li><strong>Colab reproductions (30k pages):</strong> <a href="https://github.com/koivualeksi/htmlsift-pipelines" target="_blank" rel="noopener">github.com/koivualeksi/htmlsift-pipelines</a></li>
+          <li><strong>Install:</strong> <code>pip install htmlsift</code></li>
+        </ul>
+      </div>
+
+      <h2 id="glance">Results at a Glance</h2>
+
+      <p>
+        30,000 fresh Common Crawl pages (<code>CC-MAIN-2026-43</code>) were run through two
+        unmodified pre-training pipelines: <a href="https://github.com/NVIDIA-NeMo/Curator" target="_blank" rel="noopener"><code>NeMo Curator 1.4.0</code></a> and
+        <a href="https://github.com/huggingface/datatrove" target="_blank" rel="noopener"><code>datatrove</code></a> (FineWeb &amp; FineWeb-2), swapping in
+        <code>htmlsift mini</code> as the extractor (8k-capped tokens, <code>*</code> = 95% CI
+        excludes 0):
+      </p>
+
+      <div class="summary-grid">
+        <div class="summary-card">
+          <h3>CPU Speed (vs. <code>trafilatura</code>)</h3>
+          <ul>
+            <li><code>datatrove</code>: <strong>1.95× faster</strong> (<strong>~15.2</strong> vs <strong>~7.8 pg/s</strong> per worker)</li>
+            <li><code>NeMo Curator</code>: <strong>1.55× faster</strong> (<strong>154</strong> vs <strong>99 pg/s</strong> on 12 vCPU)</li>
+            <li><code>resiliparse</code> stays fastest on raw speed (<strong>882 pg/s</strong> in Curator)</li>
+          </ul>
+        </div>
+
+        <div class="summary-card">
+          <h3>Zero-Shot Benchmarks (<code>mini</code>, CPU)</h3>
+          <ul>
+            <li>Beats <code>trafilatura</code> on all 5 boards (WMB 7,809 &amp; 545, WCXB Dev &amp; Test, DAnIEL)</li>
+            <li>Leads all CPU heuristics on WebMainBench</li>
+            <li>Trails <code>rs-trafilatura</code> on WCXB and <code>readability</code> on DAnIEL</li>
+          </ul>
+        </div>
+
+        <div class="summary-card">
+          <h3><code>datatrove</code> (FineWeb &amp; FineWeb-2)</h3>
+          <ul>
+            <li><strong>English:</strong> <strong>+20.3%*</strong> tokens; <strong>+6.2%*</strong> <code>DCLM</code>, <strong>+9.4%</strong> <code>Edu ≥ 3</code></li>
+            <li><strong>Non-English:</strong> <strong>+20.1%*</strong> tokens; <code>mFineWeb-Edu</code> (<strong>-0.3%</strong>) and <code>HQ-Plus</code> (<strong>-5.3%</strong>) stay flat</li>
+          </ul>
+        </div>
+
+        <div class="summary-card">
+          <h3><code>NeMo Curator</code> (4-Way, % vs. <code>trafilatura</code>)</h3>
+          <ul>
+            <li><strong>English:</strong> <strong>+16.8%*</strong> tokens; leads all 3 built-ins on <code>DCLM</code> (<strong>+15.6%*</strong>), <code>Edu ≥ 3</code> (<strong>+15.1%*</strong>), <code>DCLM+Edu</code> (<strong>+13.1%*</strong>)</li>
+            <li><strong>Non-English:</strong> <strong>+13.3%*</strong> tokens; ahead of <code>trafilatura</code> &amp; <code>resiliparse</code> on <code>HQ-Plus</code>, <code>mEdu</code>, and <code>mDCLM</code> (<strong>+41.5%*</strong>)</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2 id="how-it-works">1. How <code>htmlsift</code> works</h2>
+
+      <p>
+        Most extractors classify HTML elements with hand-written rules or run a decoder LLM over the
+        page. <code>htmlsift</code> renders the DOM once with <code>lxml</code> into lines, then
+        classifies each line as keep or drop in a single pass.
+      </p>
+
+      <p>
+        <code>mini</code> uses ~33 ms/page (~30 pages/s) on a single CPU
+        thread and ~200 MB RAM after load (~275 MB steady; ~35 MB mmap embedding table shared across
+        worker processes). Because the keep/drop decision maps back to the DOM, the same model outputs
+        <code>text</code>, <code>markdown</code>, or cleaned <code>html</code> (if you want to run
+        your own parser downstream).
+      </p>
+
+      <details class="expander">
+        <summary>Click to view how <code>htmlsift mini</code> works under the hood</summary>
+        <ol>
+          <li><strong>Parse &amp; render:</strong> Parses raw HTML with <code>lxml</code> and renders the page into candidate lines, keeping DOM features (tag, nesting depth, link context).</li>
+          <li><strong>Line representation:</strong> Tokenizes each line and mean-pools multilingual token embeddings (no self-attention in <code>mini</code>, which keeps it fast on CPU; <code>base</code> swaps this step for the first 10 layers of a 311M encoder).</li>
+          <li><strong>Whole-page context:</strong> A lightweight BiGRU reads all lines together so repeated boilerplate stands out against the main body, outputting a keep/drop probability per line.</li>
+          <li><strong>Output:</strong> Emits plain <code>text</code>, <code>markdown</code>, or cleaned <code>html</code>. For pre-training pipelines, <code>dedup=True, drop_title=True</code> strips repeated blocks and the leading page title.</li>
+        </ol>
+      </details>
+
+      <h2 id="nemo-curator">2. NeMo Curator 1.4.0 (4-Way, 30,000 Pages)</h2>
+
+      <figure class="figure">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/nemo_curator_4way-dark.png">
+          <img src="assets/nemo_curator_4way.png" alt="NeMo Curator 4-way speed vs. high-quality English token yield">
+        </picture>
+      </figure>
+
+      <p>
+        20 fresh Common Crawl WARCs (<code>CC-MAIN-2026-43</code>, 30,000 pages, 1,500/WARC) were run
+        through NeMo Curator 1.4.0's shipped Common Crawl pipeline on Colab L4 (12 vCPU,
+        <code>RayDataExecutor</code>), comparing <code>htmlsift mini</code>
+        (<code>output="text", dedup=True, drop_title=True</code>) against Curator's three built-in
+        extractors (<code>trafilatura</code>, <code>resiliparse</code>, <code>justext</code>).
+      </p>
+
+      <details class="expander">
+        <summary>Click to view NeMo Curator 1.4.0 pipeline stages &amp; shipped YAMLs</summary>
+        <ol>
+          <li><code>CommonCrawlDownloadExtractStage</code> (WARC ingest + HTML extraction with <code>0.32</code> stopword filter matching <code>TrafilaturaExtractor</code>)</li>
+          <li><code>pycld2</code> language split (<code>ENGLISH</code> vs. non-English)</li>
+          <li>Shipped heuristic filters: <a href="https://github.com/NVIDIA-NeMo/Curator/blob/v1.4.0/nemo_curator/config/text/heuristic_filter_english_pipeline.yaml" target="_blank" rel="noopener"><code>heuristic_filter_english_pipeline.yaml</code></a> and <a href="https://github.com/NVIDIA-NeMo/Curator/blob/v1.4.0/nemo_curator/config/text/heuristic_filter_non_english_pipeline.yaml" target="_blank" rel="noopener"><code>heuristic_filter_non_english_pipeline.yaml</code></a></li>
+          <li>Shipped GPU deduplication (<code>TextDuplicatesRemovalWorkflow</code>): <a href="https://github.com/NVIDIA-NeMo/Curator/blob/v1.4.0/nemo_curator/config/text/exact_deduplication_pipeline.yaml" target="_blank" rel="noopener"><code>exact_deduplication_pipeline.yaml</code></a> → <a href="https://github.com/NVIDIA-NeMo/Curator/blob/v1.4.0/nemo_curator/config/text/fuzzy_deduplication_pipeline.yaml" target="_blank" rel="noopener"><code>fuzzy_deduplication_pipeline.yaml</code></a></li>
+          <li>External quality scoring (<code>htmlsift-pipelines/evaluators/</code>): DCLM fastText &amp; FineWeb-Edu for English; FineWeb2-HQ-Plus, mFineWeb-Edu &amp; mDCLM for non-English</li>
+        </ol>
+      </details>
+
+      <p class="caveat">
+        All token counts below are <strong>8,192-capped</strong> (GPT-2 for English, XLM-R for
+        non-English) per 1,000 input pages. Baseline cells show <code>htmlsift mini</code>'s relative
+        difference; <code>*</code> means the 95% WARC-clustered bootstrap CI (5,000 replicates)
+        excludes 0.
+      </p>
+
+      <h3>English (<code>english_fuzzy</code>, GPT-2 tokens / 1,000 pages)</h3>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="num"><code>htmlsift mini</code></th>
+              <th class="num"><code>trafilatura</code></th>
+              <th class="num"><code>resiliparse</code></th>
+              <th class="num"><code>justext</code></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Extraction wall time (30k pages)</td>
+              <td class="num"><strong>194.7 s</strong></td>
+              <td class="num">302.3 s (1.55× slower)</td>
+              <td class="num"><strong>34.0 s</strong> (5.7× faster)</td>
+              <td class="num">122.1 s (1.6× faster)</td>
+            </tr>
+            <tr>
+              <td>Kept docs</td>
+              <td class="num"><strong>190.9</strong></td>
+              <td class="num">182.1 (+4.8%*)</td>
+              <td class="num">186.5 (+2.3%*)</td>
+              <td class="num">178.3 (+7.0%*)</td>
+            </tr>
+            <tr>
+              <td>Retained tokens</td>
+              <td class="num">145,507</td>
+              <td class="num">124,554 (+16.8%*)</td>
+              <td class="num">137,323 (+6.0%*)</td>
+              <td class="num"><strong>152,356</strong> (-4.5%*)</td>
+            </tr>
+            <tr>
+              <td><strong><code>dclm</code> tokens</strong></td>
+              <td class="num"><strong>58,136</strong></td>
+              <td class="num">50,293 (<strong>+15.6%*</strong>)</td>
+              <td class="num">48,304 (<strong>+20.4%*</strong>)</td>
+              <td class="num">54,667 (<strong>+6.3%*</strong>)</td>
+            </tr>
+            <tr>
+              <td><strong><code>edu3</code> tokens</strong></td>
+              <td class="num"><strong>12,505</strong></td>
+              <td class="num">10,864 (<strong>+15.1%*</strong>)</td>
+              <td class="num">12,067 (+3.6%)</td>
+              <td class="num">11,560 (<strong>+8.2%*</strong>)</td>
+            </tr>
+            <tr>
+              <td><strong><code>dclm+edu3</code> tokens</strong></td>
+              <td class="num"><strong>10,013</strong></td>
+              <td class="num">8,853 (<strong>+13.1%*</strong>)</td>
+              <td class="num">8,475 (<strong>+18.2%*</strong>)</td>
+              <td class="num">8,700 (<strong>+15.1%*</strong>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Non-English (<code>non_english_fuzzy</code>, XLM-R tokens / 1,000 pages)</h3>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="num"><code>htmlsift mini</code></th>
+              <th class="num"><code>trafilatura</code></th>
+              <th class="num"><code>resiliparse</code></th>
+              <th class="num"><code>justext</code></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Kept docs</td>
+              <td class="num"><strong>228.7</strong></td>
+              <td class="num">221.7 (+3.2%*)</td>
+              <td class="num">223.0 (+2.5%*)</td>
+              <td class="num">221.7 (+3.1%*)</td>
+            </tr>
+            <tr>
+              <td>Retained tokens</td>
+              <td class="num">181,459</td>
+              <td class="num">160,138 (+13.3%*)</td>
+              <td class="num">172,179 (+5.4%*)</td>
+              <td class="num"><strong>194,917</strong> (-6.9%*)</td>
+            </tr>
+            <tr>
+              <td><code>hq_plus</code> tokens</td>
+              <td class="num"><strong>23,754</strong></td>
+              <td class="num">22,221 (+6.9%)</td>
+              <td class="num">21,187 (+12.1%*)</td>
+              <td class="num">22,617 (+5.0%)</td>
+            </tr>
+            <tr>
+              <td><code>medu3</code> tokens</td>
+              <td class="num"><strong>18,063</strong></td>
+              <td class="num">17,418 (+3.7%)</td>
+              <td class="num">16,290 (+10.9%*)</td>
+              <td class="num">16,977 (+6.4%*)</td>
+            </tr>
+            <tr>
+              <td><code>mdclm</code> tokens</td>
+              <td class="num">7,896</td>
+              <td class="num">5,580 (<strong>+41.5%*</strong>)</td>
+              <td class="num">6,030 (<strong>+30.9%*</strong>)</td>
+              <td class="num"><strong>7,935</strong> (-0.5%)</td>
+            </tr>
+            <tr>
+              <td><code>mdclm+medu3</code> tokens</td>
+              <td class="num">1,019</td>
+              <td class="num">1,079 (-5.5%)</td>
+              <td class="num">698 (+46.0%*)</td>
+              <td class="num"><strong>1,086</strong> (-6.2%)</td>
+            </tr>
+            <tr>
+              <td><code>all3</code> tokens</td>
+              <td class="num">734</td>
+              <td class="num"><strong>757</strong> (-3.0%)</td>
+              <td class="num">469 (+56.6%)</td>
+              <td class="num">680 (+7.9%)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>A few practical notes from the Curator run:</p>
+      <ul>
+        <li><code>resiliparse</code> is still in its own league on raw speed (34.0 s vs 194.7 s). If CPU cost per page is the only constraint, <code>resiliparse</code> wins.</li>
+        <li><code>htmlsift mini</code> had the highest English heuristic-filter survival (64.3% vs 51.4% Trafilatura, 55.5% Resiliparse) and the lowest non-English dedup drop (0.2 docs/1k vs 4.2 Trafilatura, 5.2 jusText).</li>
+        <li><code>jusText</code> keeps slightly more raw tokens overall, and on the sparse multilingual intersections (<code>mdclm+medu3</code>, <code>all3</code>) <code>htmlsift</code> is flat against <code>trafilatura</code> and <code>jusText</code>.</li>
+      </ul>
+
+      <h2 id="datatrove">3. <code>datatrove</code>: FineWeb &amp; FineWeb-2 (Same 30,000 Pages)</h2>
+
+      <figure class="figure">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/fineweb_delta-dark.png">
+          <img src="assets/fineweb_delta.png" alt="datatrove FineWeb & FineWeb-2 side-by-side token yield vs. Trafilatura">
+        </picture>
+      </figure>
+
+      <p>
+        The same 30,000 pages were run through <code>datatrove 0.10.1</code>, comparing
+        <code>htmlsift mini</code> (<code>output="text", dedup=True, drop_title=True</code>) against
+        FineWeb's default <code>Trafilatura(favour_precision=True)</code>. Extraction averaged
+        <strong>65.8 ms/doc</strong> for <code>htmlsift mini</code> vs <strong>128.0 ms/doc</strong>
+        for <code>trafilatura</code> (<strong>1.95× faster</strong>). <code>htmlsift</code> also lost
+        fewer English docs to <code>GopherRepetition</code> (1,630 vs 2,404)
+        and MinHash (25/4,214 vs 87/4,381).
+      </p>
+
+      <details class="expander">
+        <summary>Click to view FineWeb &amp; FineWeb-2 pipeline stages &amp; upstream scripts</summary>
+        <p><strong>FineWeb (English)</strong> (<a href="https://github.com/huggingface/datatrove/blob/v0.10.1/examples/fineweb.py" target="_blank" rel="noopener"><code>datatrove/examples/fineweb.py</code>, v0.10.1</a>):</p>
+        <ol>
+          <li><code>WarcReader</code> → <code>URLFilter</code> → HTML extractor (30 s timeout; 1 s timeout view also reported)</li>
+          <li><code>LanguageFilter(languages=["en"])</code></li>
+          <li><code>GopherRepetitionFilter</code> → <code>GopherQualityFilter</code> → <code>C4QualityFilter</code> → <code>FineWebQualityFilter</code></li>
+          <li><code>MinHash</code> deduplication → <code>PIIFormatter</code> (<code>deduped</code> pool)</li>
+        </ol>
+        <p><strong>FineWeb-2 (Non-English rejects from step 2)</strong> (<a href="https://github.com/huggingface/fineweb-2/blob/d0defb24f193bb9a5a11b8b14524a03c4858e1b6/fineweb-2-pipeline.py" target="_blank" rel="noopener"><code>fineweb-2/fineweb-2-pipeline.py</code></a>):</p>
+        <ol>
+          <li><code>GlotLID</code> language identification</li>
+          <li>Per-language score filter (<code>configs/&lt;lang_script&gt;.yml</code>)</li>
+          <li>Per-language <code>MinHash</code> deduplication</li>
+          <li>Per-language <code>GopherRepetition</code> → <code>FineWebQuality</code> → <code>GopherQuality</code></li>
+          <li><code>FTFYFormatter</code> → <code>PIIFormatter</code> → <code>SymbolLinesFormatter</code> (<code>fw2_final</code> pool)</li>
+        </ol>
+      </details>
+
+      <h3>English: FineWeb (GPT-2 tokens, per 1,000 pages)</h3>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th class="num"><code>htmlsift</code> docs</th>
+              <th class="num"><code>traf.</code> docs</th>
+              <th>Δ Tokens (8k-capped, 95% CI)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>deduped</code> (pool)</td>
+              <td class="num">139.6</td>
+              <td class="num">143.1</td>
+              <td><strong>+20.3%</strong> [+17.4%, +23.5%]</td>
+            </tr>
+            <tr>
+              <td><code>deduped</code> (1s timeout)</td>
+              <td class="num">139.2</td>
+              <td class="num">142.7</td>
+              <td><strong>+20.8%</strong> [+17.5%, +24.2%]</td>
+            </tr>
+            <tr>
+              <td><code>dclm</code></td>
+              <td class="num">36.5</td>
+              <td class="num">40.0</td>
+              <td><strong>+6.2%</strong> [+1.3%, +11.2%]</td>
+            </tr>
+            <tr>
+              <td><code>edu3</code></td>
+              <td class="num">8.8</td>
+              <td class="num">9.1</td>
+              <td><strong>+9.4%</strong> [-1.3%, +19.8%] <em>(see note)</em></td>
+            </tr>
+            <tr>
+              <td><code>dclm+edu3</code></td>
+              <td class="num">5.7</td>
+              <td class="num">6.0</td>
+              <td><strong>+3.1%</strong> [-11.4%, +17.6%]</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caveat">
+        <em>Note:</em> Uncapped <code>edu3</code> is +44.3%, but that number is skewed by
+        6 documents over 8,192 tokens. The 8k-capped +9.4% is the fair number to look at.
+      </p>
+
+      <h3>Non-English: FineWeb-2 (XLM-R tokens, per 1,000 pages)</h3>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th class="num"><code>htmlsift</code> docs</th>
+              <th class="num"><code>traf.</code> docs</th>
+              <th>Δ Tokens (8k-capped, 95% CI)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>fw2_final</code> (pool)</td>
+              <td class="num">230.5</td>
+              <td class="num">230.9</td>
+              <td><strong>+20.1%</strong> [+18.0%, +22.2%]</td>
+            </tr>
+            <tr>
+              <td><code>fw2_final</code> (1s timeout)</td>
+              <td class="num">229.4</td>
+              <td class="num">230.1</td>
+              <td><strong>+19.5%</strong> [+17.5%, +21.5%]</td>
+            </tr>
+            <tr>
+              <td><code>hq_plus</code></td>
+              <td class="num">18.4</td>
+              <td class="num">22.4</td>
+              <td><strong>-5.3%</strong> [-13.7%, +3.9%]</td>
+            </tr>
+            <tr>
+              <td><code>medu3</code></td>
+              <td class="num">13.7</td>
+              <td class="num">15.0</td>
+              <td><strong>-0.3%</strong> [-4.9%, +4.5%]</td>
+            </tr>
+            <tr>
+              <td><code>mdclm</code></td>
+              <td class="num">3.2</td>
+              <td class="num">2.7</td>
+              <td><strong>+103.7%</strong> [+67.9%, +166.4%]</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caveat">
+        <em>Note:</em> On FineWeb-2, <code>medu3</code> is flat (-0.3%) and
+        <code>hq_plus</code> is slightly negative (-5.3%, likely because
+        <code>hq_plus</code> uses a 512-token XLM-R window that tends to favour shorter fragments).
+        <code>mdclm</code> is strongly positive but sparse (3.2 vs 2.7
+        docs/1k pages).
+      </p>
+
+      <h2 id="benchmarks">4. Zero-Shot Public Benchmarks</h2>
+
+      <p>
+        Pipeline token yield alone could in principle come from gaming heuristic filters. To check
+        extraction quality directly, <code>0.4.0</code> was trained on a benchmark-neutral web corpus
+        with zero public benchmark pages in training. Every score below is zero-shot out of the box:
+      </p>
+
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Benchmark</th>
+              <th>Metric</th>
+              <th class="num"><code>htmlsift base</code> (GPU)</th>
+              <th class="num"><code>htmlsift mini</code> (CPU)</th>
+              <th class="num"><code>trafilatura</code></th>
+              <th class="num"><code>resiliparse</code></th>
+              <th>Best CPU heuristic</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><a href="https://github.com/opendatalab/WebMainBench" target="_blank" rel="noopener"><strong>WMB 7,809</strong></a></td>
+              <td>ROUGE-5</td>
+              <td class="num"><strong>0.8650</strong></td>
+              <td class="num"><strong>0.8461</strong></td>
+              <td class="num">0.6402</td>
+              <td class="num">0.6290</td>
+              <td><code>magic-html</code> 0.7138</td>
+            </tr>
+            <tr>
+              <td><a href="https://github.com/opendatalab/WebMainBench" target="_blank" rel="noopener"><strong>WMB 545</strong></a></td>
+              <td>Fine-grained (<code>USE_LLM</code>)</td>
+              <td class="num"><strong>0.6544</strong></td>
+              <td class="num"><strong>0.6322</strong></td>
+              <td class="num">0.4013</td>
+              <td class="num">0.2898</td>
+              <td><code>magic-html</code> 0.4996</td>
+            </tr>
+            <tr>
+              <td><a href="https://github.com/Murrough-Foley/web-content-extraction-benchmark" target="_blank" rel="noopener"><strong>WCXB Dev (1,497)</strong></a></td>
+              <td>Word-F1</td>
+              <td class="num"><strong>0.8549</strong></td>
+              <td class="num"><strong>0.8526</strong></td>
+              <td class="num">0.791</td>
+              <td class="num">0.797</td>
+              <td><code>rs-trafilatura</code> 0.859</td>
+            </tr>
+            <tr>
+              <td><a href="https://github.com/Murrough-Foley/web-content-extraction-benchmark" target="_blank" rel="noopener"><strong>WCXB Test (511)</strong></a></td>
+              <td>Word-F1</td>
+              <td class="num"><strong>0.8736</strong></td>
+              <td class="num"><strong>0.8680</strong></td>
+              <td class="num">0.833</td>
+              <td class="num">—</td>
+              <td><code>rs-trafilatura</code> 0.893</td>
+            </tr>
+            <tr>
+              <td><a href="https://dl.acm.org/doi/10.1145/3726302.3730234" target="_blank" rel="noopener"><strong>DAnIEL (1,689, 5 langs)</strong></a></td>
+              <td>Macro ROUGE-L</td>
+              <td class="num"><strong>0.8615</strong></td>
+              <td class="num"><strong>0.8576</strong></td>
+              <td class="num">0.8255</td>
+              <td class="num">0.7094</td>
+              <td><code>readability</code> 0.8904</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Three things stand out here:</p>
+      <ul>
+        <li><strong>Each heuristic fits one policy:</strong> The <code>Best CPU heuristic</code> changes on every benchmark (<code>magic-html</code> on WMB, <code>rs-trafilatura</code> on WCXB, <code>readability</code> on DAnIEL) because each tool hard-codes a different definition of "main content" (e.g. <code>readability</code> leads on DAnIEL's news-only <code>&lt;p&gt;</code> policy while dropping 18–21 points on WMB and WCXB).</li>
+        <li><strong>Consistent zero-shot CPU baseline:</strong> <code>htmlsift mini</code> beats <code>trafilatura</code> on all five boards, clears every CPU heuristic on WebMainBench by 13–22 points, and stays close to <code>rs-trafilatura</code> on WCXB without falling off elsewhere.</li>
+        <li><strong>Adaptable when you need a specific policy:</strong> Because it's a learned classifier rather than fixed rules, fine-tuning <code>mini</code> on 25–100 labelled pages shifts it to match a specific pipeline policy (details in <a href="https://github.com/koivualeksi/htmlsift#adapt-it-to-your-own-policy" target="_blank" rel="noopener">htmlsift</a>).</li>
+      </ul>
+
+      <h2 id="usage">5. Drop-in Usage</h2>
+
+      <pre><code><span class="tok-kw">from</span> htmlsift <span class="tok-kw">import</span> <span class="tok-cls">Extractor</span>
+
+ext = <span class="tok-cls">Extractor</span>(<span class="tok-str">"mini"</span>)  <span class="tok-cm"># downloads 43 MB int8 ONNX once, Apache-2.0</span>
+
+<span class="tok-cm"># Plain text (pre-training preset: matches FineWeb / NeMo Curator runs)</span>
+text = ext.extract(html, output=<span class="tok-str">"text"</span>, dedup=<span class="tok-bool">True</span>, drop_title=<span class="tok-bool">True</span>)
+
+<span class="tok-cm"># Clean Markdown (RAG / agents)</span>
+md = ext.extract(html, output=<span class="tok-str">"markdown"</span>)
+
+<span class="tok-cm"># Cleaned HTML (keep selected DOM and run your own downstream HTML parser)</span>
+clean_html = ext.extract(html, output=<span class="tok-str">"html"</span>)</code></pre>
+
+      <p>
+        I opened optional <code>HtmlSiftExtractor</code> feature requests on both
+        <code>huggingface/datatrove</code> and <code>NVIDIA-NeMo/Curator</code>, with full Colab
+        reproduction notebooks in
+        <a href="https://github.com/koivualeksi/htmlsift-pipelines" target="_blank" rel="noopener"><code>koivualeksi/htmlsift-pipelines</code></a>.
+      </p>
+
+      <h2 id="open-question">6. What's Still Unproven: 1B–3B Downstream Eval</h2>
+
+      <p>
+        Token yield and classifier scores (<code>DCLM</code>, <code>FineWeb-Edu</code>) are useful
+        proxies, not proof that a trained language model gets better. The real check is a
+        <strong>token-matched 1B–3B cooldown (5B–10B tok) or from-scratch ablation</strong> on
+        identical WARCs, filters, and seeds, comparing <code>htmlsift</code> vs.
+        <code>trafilatura</code> on downstream evals (for example MMLU, GSM8K, ARC-C, or
+        HumanEval/MBPP).
+      </p>
+
+      <p>
+        If you run pre-training data pipelines or have compute for a joint 1B–3B ablation, I would
+        appreciate it if you reached out.
+      </p>
+    </article>
+
+    <footer class="footer">
+      <span><a href="../../">Aleksi Koivu</a> · Switzerland / Finland</span>
+      <a href="mailto:koivu.aleksi@gmail.com">koivu.aleksi@gmail.com</a>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ol>
+      <li><a href="#glance">Results at a Glance</a></li>
+      <li><a href="#how-it-works">1. How htmlsift works</a></li>
+      <li><a href="#nemo-curator">2. NeMo Curator</a></li>
+      <li><a href="#datatrove">3. datatrove (FineWeb)</a></li>
+      <li><a href="#benchmarks">4. Public Benchmarks</a></li>
+      <li><a href="#usage">5. Drop-in Usage</a></li>
+      <li><a href="#open-question">6. 1B–3B Eval</a></li>
+    </ol>
+  </aside>
+  </div>
+
+  <script>
+    (function () {
+      const links = Array.from(document.querySelectorAll('.toc a'));
+      const sections = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      if (!sections.length || !('IntersectionObserver' in window)) return;
+      const setActive = (id) => {
+        links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + id));
+      };
+      setActive(sections[0].id);
+      const obs = new IntersectionObserver((entries) => {
+        const visible = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) setActive(visible[0].target.id);
+      }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+      sections.forEach(s => obs.observe(s));
+    })();
+  </script>
+</body>
+</html>
