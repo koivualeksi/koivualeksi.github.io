@@ -456,7 +456,8 @@
               <th>Metric</th>
               <th class="num"><code>htmlsift base</code> (GPU)</th>
               <th class="num"><code>htmlsift mini</code> (CPU)</th>
-              <th class="num"><code>trafilatura</code></th>
+              <th class="num"><code>trafilatura</code> (board)</th>
+              <th class="num"><code>trafilatura 2.4.0</code></th>
               <th class="num"><code>resiliparse</code></th>
               <th>Best CPU heuristic</th>
             </tr>
@@ -468,8 +469,9 @@
               <td class="num"><strong>0.8650</strong></td>
               <td class="num"><strong>0.8461</strong></td>
               <td class="num">0.6402</td>
+              <td class="num">0.7234</td>
               <td class="num">0.6290</td>
-              <td><code>magic-html</code> 0.7138</td>
+              <td><code>trafilatura 2.4.0</code> 0.7234</td>
             </tr>
             <tr>
               <td><a href="https://github.com/opendatalab/WebMainBench" target="_blank" rel="noopener"><strong>WMB 545</strong></a></td>
@@ -477,6 +479,7 @@
               <td class="num"><strong>0.6544</strong></td>
               <td class="num"><strong>0.6322</strong></td>
               <td class="num">0.4013</td>
+              <td class="num">0.4821</td>
               <td class="num">0.2898</td>
               <td><code>magic-html</code> 0.4996</td>
             </tr>
@@ -486,6 +489,7 @@
               <td class="num"><strong>0.8549</strong></td>
               <td class="num"><strong>0.8526</strong></td>
               <td class="num">0.791</td>
+              <td class="num">0.8221</td>
               <td class="num">0.797</td>
               <td><code>rs-trafilatura</code> 0.859</td>
             </tr>
@@ -495,6 +499,7 @@
               <td class="num"><strong>0.8736</strong></td>
               <td class="num"><strong>0.8680</strong></td>
               <td class="num">0.833</td>
+              <td class="num">0.8643</td>
               <td class="num">—</td>
               <td><code>rs-trafilatura</code> 0.893</td>
             </tr>
@@ -504,6 +509,7 @@
               <td class="num"><strong>0.8615</strong></td>
               <td class="num"><strong>0.8576</strong></td>
               <td class="num">0.8255</td>
+              <td class="num">0.8268</td>
               <td class="num">0.7094</td>
               <td><code>readability</code> 0.8904</td>
             </tr>
@@ -511,10 +517,14 @@
         </table>
       </div>
 
+      <p>
+        <em>Note:</em> <code>trafilatura</code> (board) shows each benchmark's published baseline (WMB paper / WCXB leaderboard / <code>2.2.0</code> on DAnIEL); <code>trafilatura 2.4.0</code> is freshly evaluated with default settings on Linux (<code>lxml 6.2.1</code>, same <code>HTML2TextWrapper</code> scorer as <code>htmlsift</code> on WMB 7,809 and <code>USE_LLM=true</code> on WMB 545).
+      </p>
+
       <p>Three things stand out here:</p>
       <ul>
-        <li><strong>Each heuristic fits one policy:</strong> The <code>Best CPU heuristic</code> changes on every benchmark (<code>magic-html</code> on WMB, <code>rs-trafilatura</code> on WCXB, <code>readability</code> on DAnIEL) because each tool hard-codes a different definition of "main content" (e.g. <code>readability</code> leads on DAnIEL's news-only <code>&lt;p&gt;</code> policy while dropping 18–21 points on WMB and WCXB).</li>
-        <li><strong>Consistent zero-shot CPU baseline:</strong> <code>htmlsift mini</code> beats <code>trafilatura</code> on all five boards, clears every CPU heuristic on WebMainBench by 13–22 points, and stays close to <code>rs-trafilatura</code> on WCXB without falling off elsewhere.</li>
+        <li><strong>Each heuristic fits one policy:</strong> The <code>Best CPU heuristic</code> changes on every benchmark (<code>trafilatura 2.4.0</code> on WMB 7,809, <code>magic-html</code> on WMB 545, <code>rs-trafilatura</code> on WCXB, <code>readability</code> on DAnIEL) because each tool hard-codes a different definition of "main content" (e.g. <code>readability</code> leads on DAnIEL's news-only <code>&lt;p&gt;</code> policy while dropping 18–21 points on WMB and WCXB).</li>
+        <li><strong>Consistent zero-shot CPU baseline:</strong> <code>htmlsift mini</code> beats <code>trafilatura 2.4.0</code> on all five boards, clears every CPU heuristic on WebMainBench by 12–22 points, and stays close to <code>rs-trafilatura</code> on WCXB without falling off elsewhere.</li>
         <li><strong>Adaptable when you need a specific policy:</strong> Because it's a learned classifier rather than fixed rules, fine-tuning <code>mini</code> on 25–100 labelled pages shifts it to match a specific pipeline policy (details in <a href="https://github.com/koivualeksi/htmlsift#adapt-it-to-your-own-policy" target="_blank" rel="noopener">htmlsift</a>).</li>
       </ul>
 
