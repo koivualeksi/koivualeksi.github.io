@@ -248,7 +248,7 @@
 
       <ul>
         <li><strong>Benchmarks split by 4–10 F1 points:</strong> Each model wins its own test set and drops sharply on the others, especially on non-article pages (+34.7 pts on collection grids).</li>
-        <li><strong>Datatrove and NeMo Curator disagree on the best extractor:</strong> On 30,000 Common Crawl pages, English-only <code>WCXB</code> leads in Datatrove (FineWeb-Edu and FineWeb-2 HQ-Plus), while <code>WMB</code> and <code>Neutral</code> lead in NeMo Curator.</li>
+        <li><strong>Hugging Face's Datatrove and NVIDIA's NeMo Curator disagree on the best extractor:</strong> On 30,000 Common Crawl pages, English-only <code>WCXB</code> leads in Datatrove (FineWeb-Edu and FineWeb-2 HQ-Plus), while <code>WMB</code> and <code>Neutral</code> lead in NeMo Curator.</li>
         <li><strong>Formatting and filters explain the difference:</strong> Most of the Datatrove quality-classifier gap comes from Trafilatura-trained scorers flipping on the same pages when a leading <code>&lt;h1&gt;</code> is kept. In NeMo Curator, a line-level stopword filter strips <code>WCXB</code>'s short product/listing lines while keeping <code>WMB</code>'s prose.</li>
       </ul>
 
