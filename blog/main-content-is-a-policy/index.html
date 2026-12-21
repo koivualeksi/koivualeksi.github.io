@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Main Content Is a Policy — Aleksi Koivu</title>
+  <meta name="description" content="A controlled 3-way ablation (n = 1,497) showing how HTML main-content annotation policies invert benchmark rankings and FineWeb, FineWeb-2, and NeMo Curator token yield via classifier and filter coupling.">
+  <meta property="og:title" content="Main Content Is a Policy: Why HTML Benchmarks and Pre-Training Pipelines Disagree">
+  <meta property="og:description" content="Training the same model on 1,497 pages from three HTML labeling policies swings FineWeb-Edu yield by 17.6 pts and flips Datatrove vs. NeMo Curator rankings.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://koivualeksi.github.io/blog/main-content-is-a-policy/">
+  <meta property="og:image" content="https://koivualeksi.github.io/blog/main-content-is-a-policy/assets/raw_to_preset_mechanism.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Main Content Is a Policy: Why HTML Benchmarks and Pre-Training Pipelines Disagree">
+  <meta name="twitter:description" content="Controlled 3-way ablation across WMB, WCXB, and Neutral on 30,000 Common Crawl pages in FineWeb, FineWeb-2, and NVIDIA NeMo Curator 1.4.0.">
+  <meta name="twitter:image" content="https://koivualeksi.github.io/blog/main-content-is-a-policy/assets/raw_to_preset_mechanism.png">
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    /* Scoped styles for the 3-pane side-by-side policy comparator (N1 Monochrome) */
+    .pv-widget {
+      margin: 22px 0 26px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .pv-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--line);
+    }
+    .pv-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pv-tab {
+      font-family: var(--sans);
+      font-size: 0.80rem;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--fg-2);
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+    }
+    .pv-tab:hover {
+      border-color: var(--line-strong);
+      color: var(--fg);
+    }
+    .pv-tab.active {
+      background: var(--btn-bg);
+      border-color: var(--btn-bg);
+      color: var(--btn-fg);
+    }
+    .pv-legend {
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+    }
+    .pv-dot-kept, .pv-dot-drop {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    .pv-dot-kept { background: var(--green); }
+    .pv-dot-drop { background: var(--line-strong); }
+    .pv-panel { display: none; }
+    .pv-panel.active { display: block; }
+    .pv-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-bottom: 1px solid var(--line);
+    }
+    @media (max-width: 780px) {
+      .pv-grid { grid-template-columns: 1fr; }
+    }
+    .pv-pane {
+      border-right: 1px solid var(--line);
+      min-width: 0;
+    }
+    .pv-pane:last-child { border-right: none; }
+    @media (max-width: 780px) {
+      .pv-pane {
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+      }
+      .pv-pane:last-child { border-bottom: none; }
+    }
+    .pv-pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      background: var(--table-head);
+      border-bottom: 1px solid var(--warm-border);
+      font-size: 0.78rem;
+    }
+    .pv-badge {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 0.76rem;
+      color: var(--fg);
+      padding-left: 7px;
+      border-left: 3px solid var(--muted);
+    }
+    .pv-badge.badge-wmb { border-left-color: #3d6fb4; }
+    .pv-badge.badge-neu { border-left-color: #6a4c9c; }
+    .pv-badge.badge-wcxb { border-left-color: #c17d11; }
+    @media (prefers-color-scheme: dark) {
+      .pv-badge.badge-wmb { border-left-color: #6ea8e5; }
+      .pv-badge.badge-neu { border-left-color: #9e86cc; }
+      .pv-badge.badge-wcxb { border-left-color: #d49b4b; }
+    }
+    .pv-count {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .pv-lines {
+      padding: 6px 0;
+      font-family: var(--mono);
+      font-size: 0.71rem;
+      line-height: 1.42;
+    }
+    .pv-line {
+      display: flex;
+      gap: 6px;
+      padding: 2px 8px 2px 6px;
+      border-left: 2.5px solid transparent;
+    }
+    .pv-line.kept {
+      border-left-color: var(--green);
+      background: rgba(21, 102, 60, 0.09);
+      color: var(--fg);
+    }
+    @media (prefers-color-scheme: dark) {
+      .pv-line.kept { background: rgba(60, 163, 112, 0.13); }
+    }
+    .pv-line.drop {
+      color: var(--muted);
+      opacity: 0.62;
+    }
+    .pv-ln {
+      flex: 0 0 18px;
+      text-align: right;
+      color: var(--muted);
+      opacity: 0.75;
+      user-select: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .pv-txt {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .pv-sep {
+      padding: 3px 10px;
+      margin: 2px 0;
+      font-family: var(--sans);
+      font-size: 0.70rem;
+      font-style: italic;
+      color: var(--muted);
+      background: var(--surface-2);
+      border-top: 1px dashed var(--line);
+      border-bottom: 1px dashed var(--line);
+    }
+    .pv-caption {
+      margin: 0 !important;
+      padding: 10px 14px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: var(--muted) !important;
+      background: var(--surface);
+    }
+    .pv-line.is-diff .pv-ln {
+      color: var(--amber);
+      font-weight: 700;
+      opacity: 1;
+    }
+    .pv-line.kept.is-diff {
+      background: rgba(21, 102, 60, 0.14);
+    }
+    @media (prefers-color-scheme: dark) {
+      .pv-line.kept.is-diff { background: rgba(60, 163, 112, 0.20); }
+    }
+    .pv-dot-diff {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber);
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    .figure figcaption {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="article-layout">
+  <main>
+    <a class="back-link" href="../../">← Aleksi Koivu</a>
+
+    <article class="prose">
+      <header class="post-header">
+        <h1>Main Content Is a Policy: Why HTML Benchmarks and Pre-Training Pipelines Disagree</h1>
+        <div class="post-meta">
+          <span>Aleksi Koivu</span>
+          <span aria-hidden="true">·</span>
+          <span>December 2026</span>
+          <span aria-hidden="true">·</span>
+          <span>Research Note · 3-Way Controlled Ablation</span>
+        </div>
+      </header>
+
+      <p>
+        HTML extractors are usually evaluated as if "main content" were objective. To isolate the
+        effect of the <em>annotation policy</em>, we trained the same model on 1,497 pages from
+        three different labeling policies:
+      </p>
+
+      <ul>
+        <li><strong>WMB</strong> — OpenDataLab (<a href="https://github.com/opendatalab/WebMainBench" target="_blank" rel="noopener">WebMainBench</a>, <a href="https://arxiv.org/abs/2511.23119" target="_blank" rel="noopener">paper</a>)</li>
+        <li><strong>Neutral</strong> — <code>htmlsift</code>'s internal multilingual policy</li>
+        <li><strong>WCXB</strong> — Murrough Foley (<a href="https://github.com/Murrough-Foley/web-content-extraction-benchmark" target="_blank" rel="noopener">Web Content Extraction Benchmark</a>, <a href="https://arxiv.org/abs/2605.21097" target="_blank" rel="noopener">paper</a>)</li>
+      </ul>
+
+      <p>
+        Training the same model identically on these three datasets shows three things:
+      </p>
+
+      <ul>
+        <li><strong>Benchmarks split by 4–10 F1 points:</strong> Each model wins its own test set and drops sharply on the others, especially on non-article pages (+34.7 pts on collection grids).</li>
+        <li><strong>Datatrove and NeMo Curator disagree on the best extractor:</strong> On 30,000 Common Crawl pages, English-only <code>WCXB</code> leads in Datatrove (FineWeb-Edu and FineWeb-2 HQ-Plus), while <code>WMB</code> and <code>Neutral</code> lead in NeMo Curator.</li>
+        <li><strong>Formatting and filters explain the difference:</strong> Most of the Datatrove quality-classifier gap comes from Trafilatura-trained scorers flipping on the same pages when a leading <code>&lt;h1&gt;</code> is kept. In NeMo Curator, a line-level stopword filter strips <code>WCXB</code>'s short product/listing lines while keeping <code>WMB</code>'s prose.</li>
+      </ul>
+
+      <h2 id="problem">1. Where the policies disagree</h2>
+
+      <p>
+        Each policy makes different calls on what counts as content: whether the leading
+        <code>&lt;h1&gt;</code> belongs in the body, whether product cards are content or chrome,
+        and whether comments, bios, or prices stay. Below are exact predictions
+        (<code>p &gt; 0.5</code>) from our three <code>htmlsift</code> models (each trained on 1,497
+        pages) on starter pages from
+        <a href="https://huggingface.co/spaces/koivualeksi/htmlsift" target="_blank" rel="noopener"><code>htmlsift-space</code></a>.
+        Because these are model outputs rather than human annotations, they may not perfectly
+        represent every edge case of each benchmark's policy:
+      </p>
+
+<div class="pv-widget" id="policy-viewer">
+  <div class="pv-toolbar">
+    <div class="pv-tabs" role="tablist"><button type="button" class="pv-tab active" data-pv-tab="article">Article</button><button type="button" class="pv-tab" data-pv-tab="grid">Collection Grid</button><button type="button" class="pv-tab" data-pv-tab="listing">Listing</button><button type="button" class="pv-tab" data-pv-tab="product">Product Detail</button></div>
+    <div class="pv-legend"><span class="pv-dot-kept"></span>Kept (p &gt; 0.5) &nbsp;·&nbsp; <span class="pv-dot-drop"></span>Dropped &nbsp;·&nbsp; <span class="pv-dot-diff"></span>Amber line # = models disagree</div>
+  </div>
+  <div class="pv-panel active" data-pv-panel="article"><div class="pv-grid"><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-wmb">WMB-1497</span><span class="pv-count">40/111 lines kept</span></div><div class="pv-lines"><div class="pv-line drop"><span class="pv-ln">05</span><span class="pv-txt">Home › Semiconductors › Edge Compute Hardware Analysis</span></div><div class="pv-line kept"><span class="pv-ln">06</span><span class="pv-txt"># Why Edge AI Hardware Is Moving Back to Unified Memory</span></div><div class="pv-line kept"><span class="pv-ln">07</span><span class="pv-txt">For five years, add-in accelerator cards promised painless neural inference on existing industrial PCs. N…</span></div><div class="pv-line drop"><span class="pv-ln">08</span><span class="pv-txt">**By Maren Lindqvist**, Senior Infrastructure Correspondent</span></div><div class="pv-line drop"><span class="pv-ln">09</span><span class="pv-txt">Published November 18, 2026 · Updated 2:15 PM UTC · 6 min read</span></div><div class="pv-line drop"><span class="pv-ln">10</span><span class="pv-txt">Share Copy Link Save</span></div><div class="pv-sep">… article body (all 3 keep) …</div><div class="pv-line kept"><span class="pv-ln">11</span><span class="pv-txt">**Key Takeaways**</span></div><div class="pv-line kept"><span class="pv-ln">12</span><span class="pv-txt">- Autoregressive token generation in 3B to 8B parameter models is overwhelmingly memory-bandwidth bound,…</span></div><div class="pv-sep">…</div><div class="pv-line kept"><span class="pv-ln">22</span><span class="pv-txt">That dynamic explains why several mid-tier module vendors saw flat unit growth over the past four quarter…</span></div><div class="pv-line kept"><span class="pv-ln">23</span><span class="pv-txt">**Read also:** How Fan-Out Packaging Is Lowering the Cost of Wide LPDDR5x Buses</span></div><div class="pv-line kept"><span class="pv-ln">24</span><span class="pv-txt">## Zero-Copy Pipelines Beat PCIe Transfers</span></div><div class="pv-sep">… end of article body …</div><div class="pv-line drop"><span class="pv-ln">48</span><span class="pv-txt">- Unified Memory</span></div><div class="pv-line kept"><span class="pv-ln">49</span><span class="pv-txt">- LPDDR5x</span></div><div class="pv-line kept"><span class="pv-ln">50</span><span class="pv-txt">- NPU Architecture</span></div><div class="pv-line drop"><span class="pv-ln">51</span><span class="pv-txt">- Quantized Models</span></div><div class="pv-line drop"><span class="pv-ln">52</span><span class="pv-txt">**Maren Lindqvist** · Senior Infrastructure Correspondent</span></div><div class="pv-line kept"><span class="pv-ln">53</span><span class="pv-txt">Maren covers semiconductor packaging, edge compute hardware, and data-center power economics for Signal &amp;…</span></div><div class="pv-sep">… reader comments …</div><div class="pv-line drop"><span class="pv-ln">70</span><span class="pv-txt">Upvote (24) Reply</span></div><div class="pv-line drop"><span class="pv-ln">71</span><span class="pv-txt">**@sara_chen_hw** · Nov 18, 2026 at 11:40 UTC</span></div><div class="pv-line kept"><span class="pv-ln">72</span><span class="pv-txt">Good point on soldered memory lock-in. We are watching modular LPCAMM2 closely for industrial motherboard…</span></div><div class="pv-line drop"><span class="pv-ln">73</span><span class="pv-txt">Upvote (17) Reply</span></div><div class="pv-line drop"><span class="pv-ln">74</span><span class="pv-txt">**@tmiller_ops** · Nov 18, 2026 at 13:05 UTC</span></div><div class="pv-line kept"><span class="pv-ln">75</span><span class="pv-txt">Do not underestimate the certification angle. Recertifying a medical cart takes nine months and six figur…</span></div></div></div><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-neu">Neutral-1497</span><span class="pv-count">39/111 lines kept</span></div><div class="pv-lines"><div class="pv-line drop"><span class="pv-ln">05</span><span class="pv-txt">Home › Semiconductors › Edge Compute Hardware Analysis</span></div><div class="pv-line kept"><span class="pv-ln">06</span><span class="pv-txt"># Why Edge AI Hardware Is Moving Back to Unified Memory</span></div><div class="pv-line kept"><span class="pv-ln">07</span><span class="pv-txt">For five years, add-in accelerator cards promised painless neural inference on existing industrial PCs. N…</span></div><div class="pv-line kept"><span class="pv-ln">08</span><span class="pv-txt">**By Maren Lindqvist**, Senior Infrastructure Correspondent</span></div><div class="pv-line kept"><span class="pv-ln">09</span><span class="pv-txt">Published November 18, 2026 · Updated 2:15 PM UTC · 6 min read</span></div><div class="pv-line drop"><span class="pv-ln">10</span><span class="pv-txt">Share Copy Link Save</span></div><div class="pv-sep">… article body (all 3 keep) …</div><div class="pv-line kept"><span class="pv-ln">11</span><span class="pv-txt">**Key Takeaways**</span></div><div class="pv-line kept"><span class="pv-ln">12</span><span class="pv-txt">- Autoregressive token generation in 3B to 8B parameter models is overwhelmingly memory-bandwidth bound,…</span></div><div class="pv-sep">…</div><div class="pv-line kept"><span class="pv-ln">22</span><span class="pv-txt">That dynamic explains why several mid-tier module vendors saw flat unit growth over the past four quarter…</span></div><div class="pv-line drop"><span class="pv-ln">23</span><span class="pv-txt">**Read also:** How Fan-Out Packaging Is Lowering the Cost of Wide LPDDR5x Buses</span></div><div class="pv-line kept"><span class="pv-ln">24</span><span class="pv-txt">## Zero-Copy Pipelines Beat PCIe Transfers</span></div><div class="pv-sep">… end of article body …</div><div class="pv-line drop"><span class="pv-ln">48</span><span class="pv-txt">- Unified Memory</span></div><div class="pv-line kept"><span class="pv-ln">49</span><span class="pv-txt">- LPDDR5x</span></div><div class="pv-line kept"><span class="pv-ln">50</span><span class="pv-txt">- NPU Architecture</span></div><div class="pv-line kept"><span class="pv-ln">51</span><span class="pv-txt">- Quantized Models</span></div><div class="pv-line drop"><span class="pv-ln">52</span><span class="pv-txt">**Maren Lindqvist** · Senior Infrastructure Correspondent</span></div><div class="pv-line drop"><span class="pv-ln">53</span><span class="pv-txt">Maren covers semiconductor packaging, edge compute hardware, and data-center power economics for Signal &amp;…</span></div><div class="pv-sep">… reader comments …</div><div class="pv-line drop"><span class="pv-ln">70</span><span class="pv-txt">Upvote (24) Reply</span></div><div class="pv-line drop"><span class="pv-ln">71</span><span class="pv-txt">**@sara_chen_hw** · Nov 18, 2026 at 11:40 UTC</span></div><div class="pv-line drop"><span class="pv-ln">72</span><span class="pv-txt">Good point on soldered memory lock-in. We are watching modular LPCAMM2 closely for industrial motherboard…</span></div><div class="pv-line drop"><span class="pv-ln">73</span><span class="pv-txt">Upvote (17) Reply</span></div><div class="pv-line drop"><span class="pv-ln">74</span><span class="pv-txt">**@tmiller_ops** · Nov 18, 2026 at 13:05 UTC</span></div><div class="pv-line drop"><span class="pv-ln">75</span><span class="pv-txt">Do not underestimate the certification angle. Recertifying a medical cart takes nine months and six figur…</span></div></div></div><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-wcxb">WCXB-1497</span><span class="pv-count">32/111 lines kept</span></div><div class="pv-lines"><div class="pv-line drop"><span class="pv-ln">05</span><span class="pv-txt">Home › Semiconductors › Edge Compute Hardware Analysis</span></div><div class="pv-line drop"><span class="pv-ln">06</span><span class="pv-txt"># Why Edge AI Hardware Is Moving Back to Unified Memory</span></div><div class="pv-line kept"><span class="pv-ln">07</span><span class="pv-txt">For five years, add-in accelerator cards promised painless neural inference on existing industrial PCs. N…</span></div><div class="pv-line drop"><span class="pv-ln">08</span><span class="pv-txt">**By Maren Lindqvist**, Senior Infrastructure Correspondent</span></div><div class="pv-line drop"><span class="pv-ln">09</span><span class="pv-txt">Published November 18, 2026 · Updated 2:15 PM UTC · 6 min read</span></div><div class="pv-line drop"><span class="pv-ln">10</span><span class="pv-txt">Share Copy Link Save</span></div><div class="pv-sep">… article body (all 3 keep) …</div><div class="pv-line kept"><span class="pv-ln">11</span><span class="pv-txt">**Key Takeaways**</span></div><div class="pv-line kept"><span class="pv-ln">12</span><span class="pv-txt">- Autoregressive token generation in 3B to 8B parameter models is overwhelmingly memory-bandwidth bound,…</span></div><div class="pv-sep">…</div><div class="pv-line kept"><span class="pv-ln">22</span><span class="pv-txt">That dynamic explains why several mid-tier module vendors saw flat unit growth over the past four quarter…</span></div><div class="pv-line drop"><span class="pv-ln">23</span><span class="pv-txt">**Read also:** How Fan-Out Packaging Is Lowering the Cost of Wide LPDDR5x Buses</span></div><div class="pv-line kept"><span class="pv-ln">24</span><span class="pv-txt">## Zero-Copy Pipelines Beat PCIe Transfers</span></div><div class="pv-sep">… end of article body …</div><div class="pv-line drop"><span class="pv-ln">48</span><span class="pv-txt">- Unified Memory</span></div><div class="pv-line drop"><span class="pv-ln">49</span><span class="pv-txt">- LPDDR5x</span></div><div class="pv-line drop"><span class="pv-ln">50</span><span class="pv-txt">- NPU Architecture</span></div><div class="pv-line drop"><span class="pv-ln">51</span><span class="pv-txt">- Quantized Models</span></div><div class="pv-line drop"><span class="pv-ln">52</span><span class="pv-txt">**Maren Lindqvist** · Senior Infrastructure Correspondent</span></div><div class="pv-line drop"><span class="pv-ln">53</span><span class="pv-txt">Maren covers semiconductor packaging, edge compute hardware, and data-center power economics for Signal &amp;…</span></div><div class="pv-sep">… reader comments …</div><div class="pv-line drop"><span class="pv-ln">70</span><span class="pv-txt">Upvote (24) Reply</span></div><div class="pv-line drop"><span class="pv-ln">71</span><span class="pv-txt">**@sara_chen_hw** · Nov 18, 2026 at 11:40 UTC</span></div><div class="pv-line drop"><span class="pv-ln">72</span><span class="pv-txt">Good point on soldered memory lock-in. We are watching modular LPCAMM2 closely for industrial motherboard…</span></div><div class="pv-line drop"><span class="pv-ln">73</span><span class="pv-txt">Upvote (17) Reply</span></div><div class="pv-line drop"><span class="pv-ln">74</span><span class="pv-txt">**@tmiller_ops** · Nov 18, 2026 at 13:05 UTC</span></div><div class="pv-line drop"><span class="pv-ln">75</span><span class="pv-txt">Do not underestimate the certification angle. Recertifying a medical cart takes nine months and six figur…</span></div></div></div></div><p class="pv-caption">Tech news article (CC0). WCXB drops the leading H1 (<strong>Line 06</strong>), WMB keeps promos, bio, and comments, and Neutral keeps the H1, byline, and date.</p></div>
+<div class="pv-panel" data-pv-panel="grid"><div class="pv-grid"><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-wmb">WMB-1497</span><span class="pv-count">12/155 lines kept</span></div><div class="pv-lines"><div class="pv-line drop"><span class="pv-ln">16</span><span class="pv-txt">5. Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">17</span><span class="pv-txt"># Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">18</span><span class="pv-txt">Built for slick granite slabs, rooted forest singletrack, and all-day alpine ridgelines. Compare lug geom…</span></div><div class="pv-line drop"><span class="pv-ln">19</span><span class="pv-txt">## Filter Results</span></div><div class="pv-line drop"><span class="pv-ln">20</span><span class="pv-txt">Clear filters</span></div><div class="pv-line kept"><span class="pv-ln">21</span><span class="pv-txt">### Availability</span></div><div class="pv-line drop"><span class="pv-ln">22</span><span class="pv-txt">In-stock only (42)    Wide fit available (16)</span></div><div class="pv-line kept"><span class="pv-ln">23</span><span class="pv-txt">### Brand</span></div><div class="pv-line kept"><span class="pv-ln">24</span><span class="pv-txt">Kestrel Peak (14)    Loamworks (11)    Cragstride (9)    Tarn &amp; Scree (8)    Alderline (6)</span></div><div class="pv-line kept"><span class="pv-ln">25</span><span class="pv-txt">### Price Range</span></div><div class="pv-sep">… product cards (first 2 of 12 shown) …</div><div class="pv-line drop"><span class="pv-ln">38</span><span class="pv-txt">Best Seller</span></div><div class="pv-line drop"><span class="pv-ln">39</span><span class="pv-txt">Kestrel Peak</span></div><div class="pv-line drop"><span class="pv-ln">40</span><span class="pv-txt">## RidgePro 4 Trail Runner</span></div><div class="pv-line drop"><span class="pv-ln">41</span><span class="pv-txt">4.5mm lug · 9.1 oz · Lichen / Slate</span></div><div class="pv-line drop"><span class="pv-ln">42</span><span class="pv-txt">★★★★★ 4.8 (214 reviews)</span></div><div class="pv-line drop"><span class="pv-ln">43</span><span class="pv-txt">$148.00</span></div><div class="pv-line drop"><span class="pv-ln">44</span><span class="pv-txt">Add to Cart</span></div><div class="pv-line drop"><span class="pv-ln">45</span><span class="pv-txt">20% Off</span></div><div class="pv-line drop"><span class="pv-ln">46</span><span class="pv-txt">Loamworks</span></div><div class="pv-line drop"><span class="pv-ln">47</span><span class="pv-txt">## BogClaw Mud GTX</span></div><div class="pv-line drop"><span class="pv-ln">48</span><span class="pv-txt">6.5mm lug · 10.4 oz · Peat / Amber</span></div><div class="pv-line drop"><span class="pv-ln">49</span><span class="pv-txt">★★★★★ 4.7 (138 reviews)</span></div><div class="pv-line drop"><span class="pv-ln">50</span><span class="pv-txt">~~$165.00~~$132.00</span></div><div class="pv-line drop"><span class="pv-ln">51</span><span class="pv-txt">Add to Cart</span></div><div class="pv-sep">… pagination &amp; SEO buying guide …</div><div class="pv-line drop"><span class="pv-ln">126</span><span class="pv-txt">- Next</span></div><div class="pv-line kept"><span class="pv-ln">127</span><span class="pv-txt">## How to Choose the Right Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">128</span><span class="pv-txt">Matching your outsole lug depth to your local terrain makes the biggest difference in confidence on steep…</span></div><div class="pv-line kept"><span class="pv-ln">129</span><span class="pv-txt">For rocky alpine routes, a forefoot rock plate and reinforced toe bumper help prevent stone bruising with…</span></div><div class="pv-line drop"><span class="pv-ln">130</span><span class="pv-txt">## Get Trail Conditions &amp; Early Gear Drops</span></div></div></div><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-neu">Neutral-1497</span><span class="pv-count">52/155 lines kept</span></div><div class="pv-lines"><div class="pv-line drop"><span class="pv-ln">16</span><span class="pv-txt">5. Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">17</span><span class="pv-txt"># Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">18</span><span class="pv-txt">Built for slick granite slabs, rooted forest singletrack, and all-day alpine ridgelines. Compare lug geom…</span></div><div class="pv-line drop"><span class="pv-ln">19</span><span class="pv-txt">## Filter Results</span></div><div class="pv-line drop"><span class="pv-ln">20</span><span class="pv-txt">Clear filters</span></div><div class="pv-line drop"><span class="pv-ln">21</span><span class="pv-txt">### Availability</span></div><div class="pv-line drop"><span class="pv-ln">22</span><span class="pv-txt">In-stock only (42)    Wide fit available (16)</span></div><div class="pv-line drop"><span class="pv-ln">23</span><span class="pv-txt">### Brand</span></div><div class="pv-line drop"><span class="pv-ln">24</span><span class="pv-txt">Kestrel Peak (14)    Loamworks (11)    Cragstride (9)    Tarn &amp; Scree (8)    Alderline (6)</span></div><div class="pv-line drop"><span class="pv-ln">25</span><span class="pv-txt">### Price Range</span></div><div class="pv-sep">… product cards (first 2 of 12 shown) …</div><div class="pv-line drop"><span class="pv-ln">38</span><span class="pv-txt">Best Seller</span></div><div class="pv-line drop"><span class="pv-ln">39</span><span class="pv-txt">Kestrel Peak</span></div><div class="pv-line kept"><span class="pv-ln">40</span><span class="pv-txt">## RidgePro 4 Trail Runner</span></div><div class="pv-line kept"><span class="pv-ln">41</span><span class="pv-txt">4.5mm lug · 9.1 oz · Lichen / Slate</span></div><div class="pv-line drop"><span class="pv-ln">42</span><span class="pv-txt">★★★★★ 4.8 (214 reviews)</span></div><div class="pv-line kept"><span class="pv-ln">43</span><span class="pv-txt">$148.00</span></div><div class="pv-line drop"><span class="pv-ln">44</span><span class="pv-txt">Add to Cart</span></div><div class="pv-line drop"><span class="pv-ln">45</span><span class="pv-txt">20% Off</span></div><div class="pv-line drop"><span class="pv-ln">46</span><span class="pv-txt">Loamworks</span></div><div class="pv-line kept"><span class="pv-ln">47</span><span class="pv-txt">## BogClaw Mud GTX</span></div><div class="pv-line kept"><span class="pv-ln">48</span><span class="pv-txt">6.5mm lug · 10.4 oz · Peat / Amber</span></div><div class="pv-line drop"><span class="pv-ln">49</span><span class="pv-txt">★★★★★ 4.7 (138 reviews)</span></div><div class="pv-line kept"><span class="pv-ln">50</span><span class="pv-txt">~~$165.00~~$132.00</span></div><div class="pv-line drop"><span class="pv-ln">51</span><span class="pv-txt">Add to Cart</span></div><div class="pv-sep">… pagination &amp; SEO buying guide …</div><div class="pv-line drop"><span class="pv-ln">126</span><span class="pv-txt">- Next</span></div><div class="pv-line kept"><span class="pv-ln">127</span><span class="pv-txt">## How to Choose the Right Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">128</span><span class="pv-txt">Matching your outsole lug depth to your local terrain makes the biggest difference in confidence on steep…</span></div><div class="pv-line kept"><span class="pv-ln">129</span><span class="pv-txt">For rocky alpine routes, a forefoot rock plate and reinforced toe bumper help prevent stone bruising with…</span></div><div class="pv-line drop"><span class="pv-ln">130</span><span class="pv-txt">## Get Trail Conditions &amp; Early Gear Drops</span></div></div></div><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-wcxb">WCXB-1497</span><span class="pv-count">63/155 lines kept</span></div><div class="pv-lines"><div class="pv-line drop"><span class="pv-ln">16</span><span class="pv-txt">5. Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">17</span><span class="pv-txt"># Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">18</span><span class="pv-txt">Built for slick granite slabs, rooted forest singletrack, and all-day alpine ridgelines. Compare lug geom…</span></div><div class="pv-line drop"><span class="pv-ln">19</span><span class="pv-txt">## Filter Results</span></div><div class="pv-line drop"><span class="pv-ln">20</span><span class="pv-txt">Clear filters</span></div><div class="pv-line drop"><span class="pv-ln">21</span><span class="pv-txt">### Availability</span></div><div class="pv-line drop"><span class="pv-ln">22</span><span class="pv-txt">In-stock only (42)    Wide fit available (16)</span></div><div class="pv-line drop"><span class="pv-ln">23</span><span class="pv-txt">### Brand</span></div><div class="pv-line kept"><span class="pv-ln">24</span><span class="pv-txt">Kestrel Peak (14)    Loamworks (11)    Cragstride (9)    Tarn &amp; Scree (8)    Alderline (6)</span></div><div class="pv-line drop"><span class="pv-ln">25</span><span class="pv-txt">### Price Range</span></div><div class="pv-sep">… product cards (first 2 of 12 shown) …</div><div class="pv-line drop"><span class="pv-ln">38</span><span class="pv-txt">Best Seller</span></div><div class="pv-line kept"><span class="pv-ln">39</span><span class="pv-txt">Kestrel Peak</span></div><div class="pv-line kept"><span class="pv-ln">40</span><span class="pv-txt">## RidgePro 4 Trail Runner</span></div><div class="pv-line kept"><span class="pv-ln">41</span><span class="pv-txt">4.5mm lug · 9.1 oz · Lichen / Slate</span></div><div class="pv-line kept"><span class="pv-ln">42</span><span class="pv-txt">★★★★★ 4.8 (214 reviews)</span></div><div class="pv-line kept"><span class="pv-ln">43</span><span class="pv-txt">$148.00</span></div><div class="pv-line drop"><span class="pv-ln">44</span><span class="pv-txt">Add to Cart</span></div><div class="pv-line drop"><span class="pv-ln">45</span><span class="pv-txt">20% Off</span></div><div class="pv-line kept"><span class="pv-ln">46</span><span class="pv-txt">Loamworks</span></div><div class="pv-line kept"><span class="pv-ln">47</span><span class="pv-txt">## BogClaw Mud GTX</span></div><div class="pv-line kept"><span class="pv-ln">48</span><span class="pv-txt">6.5mm lug · 10.4 oz · Peat / Amber</span></div><div class="pv-line kept"><span class="pv-ln">49</span><span class="pv-txt">★★★★★ 4.7 (138 reviews)</span></div><div class="pv-line kept"><span class="pv-ln">50</span><span class="pv-txt">~~$165.00~~$132.00</span></div><div class="pv-line drop"><span class="pv-ln">51</span><span class="pv-txt">Add to Cart</span></div><div class="pv-sep">… pagination &amp; SEO buying guide …</div><div class="pv-line drop"><span class="pv-ln">126</span><span class="pv-txt">- Next</span></div><div class="pv-line kept"><span class="pv-ln">127</span><span class="pv-txt">## How to Choose the Right Trail Running Shoes</span></div><div class="pv-line kept"><span class="pv-ln">128</span><span class="pv-txt">Matching your outsole lug depth to your local terrain makes the biggest difference in confidence on steep…</span></div><div class="pv-line kept"><span class="pv-ln">129</span><span class="pv-txt">For rocky alpine routes, a forefoot rock plate and reinforced toe bumper help prevent stone bruising with…</span></div><div class="pv-line drop"><span class="pv-ln">130</span><span class="pv-txt">## Get Trail Conditions &amp; Early Gear Drops</span></div></div></div></div><p class="pv-caption">Category grid (CC0). WMB drops the product grid, WCXB keeps full cards, and Neutral keeps titles, specs, and prices.</p></div>
+<div class="pv-panel" data-pv-panel="listing"><div class="pv-grid"><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-wmb">WMB-1497</span><span class="pv-count">0/311 lines kept</span></div><div class="pv-lines"><div class="pv-sep">… site header &amp; navigation (all 3 drop) …</div><div class="pv-line drop"><span class="pv-ln">219</span><span class="pv-txt">3. News releases for current month</span></div><div class="pv-line drop"><span class="pv-ln">220</span><span class="pv-txt"># News releases for current month</span></div><div class="pv-line drop"><span class="pv-ln">221</span><span class="pv-txt">- English</span></div><div class="pv-sep">… archive filters …</div><div class="pv-line drop"><span class="pv-ln">236</span><span class="pv-txt">- Posters to share</span></div><div class="pv-line drop"><span class="pv-ln">237</span><span class="pv-txt">##   Interest rates increase for the first quarter of 2027</span></div><div class="pv-line drop"><span class="pv-ln">238</span><span class="pv-txt">IR-2026-144, Nov. 24, 2026 — The Internal Revenue Service today announced that interest rates will increa…</span></div><div class="pv-line drop"><span class="pv-ln">239</span><span class="pv-txt">##   IRS announces 2027 Tax Counseling for the Elderly and Volunteer Income Tax Assistance program grants</span></div><div class="pv-line drop"><span class="pv-ln">240</span><span class="pv-txt">IR-2026-143, Nov. 18, 2026 — The Internal Revenue Service today announced $58 million in grants to organi…</span></div><div class="pv-line drop"><span class="pv-ln">241</span><span class="pv-txt">##   IRS Advisory Council issues annual public report</span></div><div class="pv-line drop"><span class="pv-ln">242</span><span class="pv-txt">IR-2026-142, Nov. 18, 2026 — The Internal Revenue Service Advisory Council today issued its annual public…</span></div><div class="pv-line drop"><span class="pv-ln">243</span><span class="pv-txt">##   Treasury, IRS issue final rules to help hardworking Americans build a financially secure retirement</span></div><div class="pv-line drop"><span class="pv-ln">244</span><span class="pv-txt">IR-2026-141, Nov. 17, 2026 — The U.S. Department of the Treasury and the Internal Revenue Service (IRS) t…</span></div><div class="pv-sep">… remaining releases (same pattern) …</div><div class="pv-line drop"><span class="pv-ln">245</span><span class="pv-txt">##   IRS reminder: Take steps now to make tax filing in 2027 easier</span></div><div class="pv-line drop"><span class="pv-ln">246</span><span class="pv-txt">IR-2026-140, Nov. 16, 2026 — The IRS encourages taxpayers to begin preparing now for the 2027 filing seas…</span></div><div class="pv-line drop"><span class="pv-ln">247</span><span class="pv-txt">##   IRS issues frequently asked questions about the Low-income Communities Bonus Credit Amount Program</span></div><div class="pv-line drop"><span class="pv-ln">248</span><span class="pv-txt">IR-2026-139, Nov. 13, 2026 — The Internal Revenue Service today issued frequently asked questions in Fact…</span></div></div></div><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-neu">Neutral-1497</span><span class="pv-count">32/311 lines kept</span></div><div class="pv-lines"><div class="pv-sep">… site header &amp; navigation (all 3 drop) …</div><div class="pv-line drop"><span class="pv-ln">219</span><span class="pv-txt">3. News releases for current month</span></div><div class="pv-line kept"><span class="pv-ln">220</span><span class="pv-txt"># News releases for current month</span></div><div class="pv-line drop"><span class="pv-ln">221</span><span class="pv-txt">- English</span></div><div class="pv-sep">… archive filters …</div><div class="pv-line drop"><span class="pv-ln">236</span><span class="pv-txt">- Posters to share</span></div><div class="pv-line kept"><span class="pv-ln">237</span><span class="pv-txt">##   Interest rates increase for the first quarter of 2027</span></div><div class="pv-line kept"><span class="pv-ln">238</span><span class="pv-txt">IR-2026-144, Nov. 24, 2026 — The Internal Revenue Service today announced that interest rates will increa…</span></div><div class="pv-line kept"><span class="pv-ln">239</span><span class="pv-txt">##   IRS announces 2027 Tax Counseling for the Elderly and Volunteer Income Tax Assistance program grants</span></div><div class="pv-line kept"><span class="pv-ln">240</span><span class="pv-txt">IR-2026-143, Nov. 18, 2026 — The Internal Revenue Service today announced $58 million in grants to organi…</span></div><div class="pv-line kept"><span class="pv-ln">241</span><span class="pv-txt">##   IRS Advisory Council issues annual public report</span></div><div class="pv-line kept"><span class="pv-ln">242</span><span class="pv-txt">IR-2026-142, Nov. 18, 2026 — The Internal Revenue Service Advisory Council today issued its annual public…</span></div><div class="pv-line kept"><span class="pv-ln">243</span><span class="pv-txt">##   Treasury, IRS issue final rules to help hardworking Americans build a financially secure retirement</span></div><div class="pv-line kept"><span class="pv-ln">244</span><span class="pv-txt">IR-2026-141, Nov. 17, 2026 — The U.S. Department of the Treasury and the Internal Revenue Service (IRS) t…</span></div><div class="pv-sep">… remaining releases (same pattern) …</div><div class="pv-line kept"><span class="pv-ln">245</span><span class="pv-txt">##   IRS reminder: Take steps now to make tax filing in 2027 easier</span></div><div class="pv-line kept"><span class="pv-ln">246</span><span class="pv-txt">IR-2026-140, Nov. 16, 2026 — The IRS encourages taxpayers to begin preparing now for the 2027 filing seas…</span></div><div class="pv-line kept"><span class="pv-ln">247</span><span class="pv-txt">##   IRS issues frequently asked questions about the Low-income Communities Bonus Credit Amount Program</span></div><div class="pv-line kept"><span class="pv-ln">248</span><span class="pv-txt">IR-2026-139, Nov. 13, 2026 — The Internal Revenue Service today issued frequently asked questions in Fact…</span></div></div></div><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-wcxb">WCXB-1497</span><span class="pv-count">31/311 lines kept</span></div><div class="pv-lines"><div class="pv-sep">… site header &amp; navigation (all 3 drop) …</div><div class="pv-line drop"><span class="pv-ln">219</span><span class="pv-txt">3. News releases for current month</span></div><div class="pv-line drop"><span class="pv-ln">220</span><span class="pv-txt"># News releases for current month</span></div><div class="pv-line drop"><span class="pv-ln">221</span><span class="pv-txt">- English</span></div><div class="pv-sep">… archive filters …</div><div class="pv-line drop"><span class="pv-ln">236</span><span class="pv-txt">- Posters to share</span></div><div class="pv-line kept"><span class="pv-ln">237</span><span class="pv-txt">##   Interest rates increase for the first quarter of 2027</span></div><div class="pv-line kept"><span class="pv-ln">238</span><span class="pv-txt">IR-2026-144, Nov. 24, 2026 — The Internal Revenue Service today announced that interest rates will increa…</span></div><div class="pv-line kept"><span class="pv-ln">239</span><span class="pv-txt">##   IRS announces 2027 Tax Counseling for the Elderly and Volunteer Income Tax Assistance program grants</span></div><div class="pv-line kept"><span class="pv-ln">240</span><span class="pv-txt">IR-2026-143, Nov. 18, 2026 — The Internal Revenue Service today announced $58 million in grants to organi…</span></div><div class="pv-line kept"><span class="pv-ln">241</span><span class="pv-txt">##   IRS Advisory Council issues annual public report</span></div><div class="pv-line kept"><span class="pv-ln">242</span><span class="pv-txt">IR-2026-142, Nov. 18, 2026 — The Internal Revenue Service Advisory Council today issued its annual public…</span></div><div class="pv-line kept"><span class="pv-ln">243</span><span class="pv-txt">##   Treasury, IRS issue final rules to help hardworking Americans build a financially secure retirement</span></div><div class="pv-line kept"><span class="pv-ln">244</span><span class="pv-txt">IR-2026-141, Nov. 17, 2026 — The U.S. Department of the Treasury and the Internal Revenue Service (IRS) t…</span></div><div class="pv-sep">… remaining releases (same pattern) …</div><div class="pv-line kept"><span class="pv-ln">245</span><span class="pv-txt">##   IRS reminder: Take steps now to make tax filing in 2027 easier</span></div><div class="pv-line kept"><span class="pv-ln">246</span><span class="pv-txt">IR-2026-140, Nov. 16, 2026 — The IRS encourages taxpayers to begin preparing now for the 2027 filing seas…</span></div><div class="pv-line kept"><span class="pv-ln">247</span><span class="pv-txt">##   IRS issues frequently asked questions about the Low-income Communities Bonus Credit Amount Program</span></div><div class="pv-line kept"><span class="pv-ln">248</span><span class="pv-txt">IR-2026-139, Nov. 13, 2026 — The Internal Revenue Service today issued frequently asked questions in Fact…</span></div></div></div></div><p class="pv-caption">IRS news archive (Public Domain). WMB drops the entire listing, WCXB keeps the entries without H1, and Neutral keeps both.</p></div>
+<div class="pv-panel" data-pv-panel="product"><div class="pv-grid"><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-wmb">WMB-1497</span><span class="pv-count">47/132 lines kept</span></div><div class="pv-lines"><div class="pv-line drop"><span class="pv-ln">17</span><span class="pv-txt">Brand: Vela &amp; Co. · SKU: `VC-VP900-SS`</span></div><div class="pv-line kept"><span class="pv-ln">18</span><span class="pv-txt"># Vela &amp; Co. BaristaPro VP-900 Dual-Boiler Espresso Machine</span></div><div class="pv-line drop"><span class="pv-ln">19</span><span class="pv-txt">★★★★★ 4.8 out of 5 (342 verified buyer reviews) Jump to Specifications</span></div><div class="pv-line kept"><span class="pv-ln">20</span><span class="pv-txt">$1,299.00 $1,499.00 Save $200 (13% Off)</span></div><div class="pv-line kept"><span class="pv-ln">21</span><span class="pv-txt">In Stock — Ships within 1 business day from Portland, OR</span></div><div class="pv-sep">… variant selectors &amp; cart …</div><div class="pv-line drop"><span class="pv-ln">29</span><span class="pv-txt">Add to Cart Add to Wishlist</span></div><div class="pv-line kept"><span class="pv-ln">30</span><span class="pv-txt">- Free 2-day insured ground shipping on this item.</span></div><div class="pv-line kept"><span class="pv-ln">31</span><span class="pv-txt">- 45-day home espresso trial with prepaid return label.</span></div><div class="pv-line kept"><span class="pv-ln">32</span><span class="pv-txt">- 3-year Vela &amp; Co. manufacturer parts and labor warranty included.</span></div><div class="pv-line kept"><span class="pv-ln">33</span><span class="pv-txt">- 0% APR monthly financing available at checkout.</span></div><div class="pv-line kept"><span class="pv-ln">34</span><span class="pv-txt">## Product Overview &amp; Key Features</span></div><div class="pv-sep">… specification table (all 3 keep) …</div><div class="pv-line kept"><span class="pv-ln">59</span><span class="pv-txt">| Warranty &amp; Certification | 3-Year Parts &amp; Labor (Residential) | UL / cUL &amp; NSF-4 listed; 1-year commerc…</span></div><div class="pv-line drop"><span class="pv-ln">60</span><span class="pv-txt">## Customer Reviews</span></div><div class="pv-line drop"><span class="pv-ln">61</span><span class="pv-txt">4.8 / 5</span></div><div class="pv-sep">… customer reviews …</div><div class="pv-line drop"><span class="pv-ln">75</span><span class="pv-txt">★★★★★ **Marcus T.** Verified Purchase November 18, 2026</span></div><div class="pv-line kept"><span class="pv-ln">76</span><span class="pv-txt">### Silent rotary pump and dead-steady light roast extractions</span></div><div class="pv-line kept"><span class="pv-ln">77</span><span class="pv-txt">Upgraded from a single-boiler machine after six years, and the difference in workflow is night and day. T…</span></div><div class="pv-line drop"><span class="pv-ln">78</span><span class="pv-txt">Helpful (18)</span></div><div class="pv-line drop"><span class="pv-ln">79</span><span class="pv-txt">★★★★★ **Elena R.** Verified Purchase November 4, 2026</span></div><div class="pv-line kept"><span class="pv-ln">80</span><span class="pv-txt">### Fits cleanly under standard cabinets and heats up fast</span></div><div class="pv-line kept"><span class="pv-ln">81</span><span class="pv-txt">We measured carefully because our upper cabinets sit at 17.75 inches. The VP-900 slides right in with roo…</span></div></div></div><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-neu">Neutral-1497</span><span class="pv-count">45/132 lines kept</span></div><div class="pv-lines"><div class="pv-line kept"><span class="pv-ln">17</span><span class="pv-txt">Brand: Vela &amp; Co. · SKU: `VC-VP900-SS`</span></div><div class="pv-line kept"><span class="pv-ln">18</span><span class="pv-txt"># Vela &amp; Co. BaristaPro VP-900 Dual-Boiler Espresso Machine</span></div><div class="pv-line drop"><span class="pv-ln">19</span><span class="pv-txt">★★★★★ 4.8 out of 5 (342 verified buyer reviews) Jump to Specifications</span></div><div class="pv-line kept"><span class="pv-ln">20</span><span class="pv-txt">$1,299.00 $1,499.00 Save $200 (13% Off)</span></div><div class="pv-line kept"><span class="pv-ln">21</span><span class="pv-txt">In Stock — Ships within 1 business day from Portland, OR</span></div><div class="pv-sep">… variant selectors &amp; cart …</div><div class="pv-line drop"><span class="pv-ln">29</span><span class="pv-txt">Add to Cart Add to Wishlist</span></div><div class="pv-line drop"><span class="pv-ln">30</span><span class="pv-txt">- Free 2-day insured ground shipping on this item.</span></div><div class="pv-line drop"><span class="pv-ln">31</span><span class="pv-txt">- 45-day home espresso trial with prepaid return label.</span></div><div class="pv-line drop"><span class="pv-ln">32</span><span class="pv-txt">- 3-year Vela &amp; Co. manufacturer parts and labor warranty included.</span></div><div class="pv-line drop"><span class="pv-ln">33</span><span class="pv-txt">- 0% APR monthly financing available at checkout.</span></div><div class="pv-line kept"><span class="pv-ln">34</span><span class="pv-txt">## Product Overview &amp; Key Features</span></div><div class="pv-sep">… specification table (all 3 keep) …</div><div class="pv-line kept"><span class="pv-ln">59</span><span class="pv-txt">| Warranty &amp; Certification | 3-Year Parts &amp; Labor (Residential) | UL / cUL &amp; NSF-4 listed; 1-year commerc…</span></div><div class="pv-line kept"><span class="pv-ln">60</span><span class="pv-txt">## Customer Reviews</span></div><div class="pv-line drop"><span class="pv-ln">61</span><span class="pv-txt">4.8 / 5</span></div><div class="pv-sep">… customer reviews …</div><div class="pv-line drop"><span class="pv-ln">75</span><span class="pv-txt">★★★★★ **Marcus T.** Verified Purchase November 18, 2026</span></div><div class="pv-line kept"><span class="pv-ln">76</span><span class="pv-txt">### Silent rotary pump and dead-steady light roast extractions</span></div><div class="pv-line drop"><span class="pv-ln">77</span><span class="pv-txt">Upgraded from a single-boiler machine after six years, and the difference in workflow is night and day. T…</span></div><div class="pv-line drop"><span class="pv-ln">78</span><span class="pv-txt">Helpful (18)</span></div><div class="pv-line drop"><span class="pv-ln">79</span><span class="pv-txt">★★★★★ **Elena R.** Verified Purchase November 4, 2026</span></div><div class="pv-line kept"><span class="pv-ln">80</span><span class="pv-txt">### Fits cleanly under standard cabinets and heats up fast</span></div><div class="pv-line drop"><span class="pv-ln">81</span><span class="pv-txt">We measured carefully because our upper cabinets sit at 17.75 inches. The VP-900 slides right in with roo…</span></div></div></div><div class="pv-pane"><div class="pv-pane-head"><span class="pv-badge badge-wcxb">WCXB-1497</span><span class="pv-count">42/132 lines kept</span></div><div class="pv-lines"><div class="pv-line drop"><span class="pv-ln">17</span><span class="pv-txt">Brand: Vela &amp; Co. · SKU: `VC-VP900-SS`</span></div><div class="pv-line drop"><span class="pv-ln">18</span><span class="pv-txt"># Vela &amp; Co. BaristaPro VP-900 Dual-Boiler Espresso Machine</span></div><div class="pv-line drop"><span class="pv-ln">19</span><span class="pv-txt">★★★★★ 4.8 out of 5 (342 verified buyer reviews) Jump to Specifications</span></div><div class="pv-line drop"><span class="pv-ln">20</span><span class="pv-txt">$1,299.00 $1,499.00 Save $200 (13% Off)</span></div><div class="pv-line drop"><span class="pv-ln">21</span><span class="pv-txt">In Stock — Ships within 1 business day from Portland, OR</span></div><div class="pv-sep">… variant selectors &amp; cart …</div><div class="pv-line drop"><span class="pv-ln">29</span><span class="pv-txt">Add to Cart Add to Wishlist</span></div><div class="pv-line drop"><span class="pv-ln">30</span><span class="pv-txt">- Free 2-day insured ground shipping on this item.</span></div><div class="pv-line kept"><span class="pv-ln">31</span><span class="pv-txt">- 45-day home espresso trial with prepaid return label.</span></div><div class="pv-line kept"><span class="pv-ln">32</span><span class="pv-txt">- 3-year Vela &amp; Co. manufacturer parts and labor warranty included.</span></div><div class="pv-line kept"><span class="pv-ln">33</span><span class="pv-txt">- 0% APR monthly financing available at checkout.</span></div><div class="pv-line kept"><span class="pv-ln">34</span><span class="pv-txt">## Product Overview &amp; Key Features</span></div><div class="pv-sep">… specification table (all 3 keep) …</div><div class="pv-line kept"><span class="pv-ln">59</span><span class="pv-txt">| Warranty &amp; Certification | 3-Year Parts &amp; Labor (Residential) | UL / cUL &amp; NSF-4 listed; 1-year commerc…</span></div><div class="pv-line kept"><span class="pv-ln">60</span><span class="pv-txt">## Customer Reviews</span></div><div class="pv-line drop"><span class="pv-ln">61</span><span class="pv-txt">4.8 / 5</span></div><div class="pv-sep">… customer reviews …</div><div class="pv-line drop"><span class="pv-ln">75</span><span class="pv-txt">★★★★★ **Marcus T.** Verified Purchase November 18, 2026</span></div><div class="pv-line kept"><span class="pv-ln">76</span><span class="pv-txt">### Silent rotary pump and dead-steady light roast extractions</span></div><div class="pv-line kept"><span class="pv-ln">77</span><span class="pv-txt">Upgraded from a single-boiler machine after six years, and the difference in workflow is night and day. T…</span></div><div class="pv-line drop"><span class="pv-ln">78</span><span class="pv-txt">Helpful (18)</span></div><div class="pv-line drop"><span class="pv-ln">79</span><span class="pv-txt">★★★★★ **Elena R.** Verified Purchase November 4, 2026</span></div><div class="pv-line kept"><span class="pv-ln">80</span><span class="pv-txt">### Fits cleanly under standard cabinets and heats up fast</span></div><div class="pv-line kept"><span class="pv-ln">81</span><span class="pv-txt">We measured carefully because our upper cabinets sit at 17.75 inches. The VP-900 slides right in with roo…</span></div></div></div></div><p class="pv-caption">Product page (CC0). WCXB drops the H1, price, and stock while keeping reviews. Neutral keeps the header and price but drops reviews, and WMB keeps both.</p></div>
+</div>
+
+      <p>
+        Three patterns stand out: <code>WCXB</code> drops leading <code>&lt;h1&gt;</code> titles
+        (stored in separate metadata) and keeps full product grids; <code>WMB</code> keeps
+        <code>&lt;h1&gt;</code>, author bios, and reader comments but drops product grids;
+        <code>Neutral</code> keeps <code>&lt;h1&gt;</code>, bylines, and core product/list fields
+        while dropping comments and star ratings.
+      </p>
+
+      <h2 id="setup">2. Experimental setup</h2>
+
+      <figure class="figure">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/ablation_setup-dark.png">
+          <img src="assets/ablation_setup.png" alt="Controlled 3-way ablation setup: three 1,497-page policies into identical htmlsift base model, evaluated on 3 benchmarks and 30,000 Common Crawl pages">
+        </picture>
+        <figcaption>
+          Only the 1,497 training pages change (sized to match WCXB <code>dev</code>); architecture,
+          training recipe, benchmarks, and the 30,000 Common Crawl pages stay fixed.
+        </figcaption>
+      </figure>
+
+      <p>
+        Each arm trains
+        <a href="https://github.com/koivualeksi/htmlsift" target="_blank" rel="noopener"><code>htmlsift</code></a>'s
+        <code>base</code> architecture: HTML is rendered to lines, encoded with a 10-layer
+        multilingual backbone plus DOM features, and scored per line with a BiGRU. All three
+        checkpoints are then evaluated on the same benchmarks and 30,000 frozen Common Crawl pages.
+      </p>
+
+      <details class="expander">
+        <summary>Exact training splits, pipeline configs, and reproducibility</summary>
+
+        <h3>Training arms (<code>n = 1,497</code>, 4 epochs, <code>freeze_emb=True</code>, <code>seed = 0</code>)</h3>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Arm</th>
+                <th>Split &amp; composition</th>
+                <th>Languages</th>
+                <th>Reproducibility</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong><code>WMB-1497</code></strong></td>
+                <td>499 simple / 499 mid / 499 hard</td>
+                <td>Multilingual</td>
+                <td><code>policy-wmb-1497.yaml</code> (<a href="https://github.com/koivualeksi/htmlsift-research" target="_blank" rel="noopener">repo</a>)</td>
+              </tr>
+              <tr>
+                <td><strong><code>Neutral-1497</code></strong></td>
+                <td>6 balanced page types (val 275 / test 272 held out)</td>
+                <td>Multilingual</td>
+                <td>Private internal annotation set</td>
+              </tr>
+              <tr>
+                <td><strong><code>WCXB-1497</code></strong></td>
+                <td>Full WCXB <code>dev</code> (7 page types)</td>
+                <td>English-only</td>
+                <td><code>policy-wcxb.yaml</code> (<a href="https://github.com/koivualeksi/htmlsift-research" target="_blank" rel="noopener">repo</a>)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Downstream pipelines (30,000 <code>CC-MAIN-2026-43</code> pages · 20 WARCs)</h3>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Pipeline</th>
+                <th>Filtering &amp; dedup stack</th>
+                <th>Quality scorers</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Datatrove EN</strong></td>
+                <td>FineWeb (URL, Gopher, C4, FWQual, MinHash)</td>
+                <td>DCLM, FineWeb-Edu</td>
+              </tr>
+              <tr>
+                <td><strong>Datatrove Non-EN</strong></td>
+                <td>FineWeb-2 (GlotLID, MinHash, per-lang filters)</td>
+                <td>HQ-Plus, mEdu, mDCLM</td>
+              </tr>
+              <tr>
+                <td><strong>NeMo Curator EN</strong></td>
+                <td><code>0.32</code> stopword, EN heuristics, GPU exact/fuzzy dedup</td>
+                <td>DCLM, FineWeb-Edu</td>
+              </tr>
+              <tr>
+                <td><strong>NeMo Curator Non-EN</strong></td>
+                <td><code>0.32</code> stopword (spaced), Non-EN heuristics, GPU dedup</td>
+                <td>HQ-Plus, mEdu, mDCLM</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="caveat">
+          Measured under both <code>raw</code> (<code>dedup=False, drop_title=False</code>) and
+          <code>preset</code> (<code>dedup=True, drop_title=True</code>), with token yield capped
+          at 8,192 tokens per document.
+        </p>
+      </details>
+
+      <h2 id="benchmarks">3. Cross-benchmark scores</h2>
+
+      <figure class="figure">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/cross_policy_matrix-dark.png">
+          <img src="assets/cross_policy_matrix.png" alt="3x3 cross-policy benchmark matrix and WCXB per-type divergence">
+        </picture>
+        <figcaption>
+          Left: 3×3 cross-policy scores in each benchmark's native metric (<code>R-5</code> = ROUGE-5,
+          <code>C-F1</code> = Char-F1, <code>W-F1</code> = Word-F1); bold marks each column winner.
+          Right: WCXB test breakdown by page type (labeled gaps = <code>WCXB − WMB</code>).
+        </figcaption>
+      </figure>
+
+      <p>
+        Each model wins its own board and drops 4–10 points off-diagonal. On WCXB test, WMB and WCXB
+        agree within ~1 point on <code>documentation</code> and <code>forum</code>, then split on
+        non-article pages: <code>collection</code> grids (<strong>+34.7 pts</strong>,
+        <a href="#policy-viewer" data-pv-jump="grid">Collection Grid</a>), <code>listing</code>
+        pages (<strong>+14.6 pts</strong>, <a href="#policy-viewer" data-pv-jump="listing">Listing</a>),
+        and <code>product</code> pages (<strong>+12.0 pts</strong>,
+        <a href="#policy-viewer" data-pv-jump="product">Product Detail</a>).
+      </p>
+
+      <p>
+        <code>Neutral</code> sits in the middle — keeping product/list fields while dropping star
+        ratings and filters — and generalizes best zero-shot across both full public boards
+        (<code>0.8503</code> vs. WCXB's <code>0.8152</code> on full WMB, 7,824 pages;
+        <code>0.8602</code> vs. WMB's <code>0.8227</code> on WCXB <code>dev</code>).
+      </p>
+
+      <h2 id="pipelines">4. What happens in FineWeb and NeMo Curator</h2>
+
+      <figure class="figure">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline_inversion-dark.png">
+          <img src="assets/pipeline_inversion.png" alt="Datatrove vs NeMo Curator raw policy token yield across English and Non-English">
+        </picture>
+        <figcaption>
+          Token yield (capped at 8,192 tokens/doc so mega-pages don't skew totals) relative to
+          <code>trafilatura</code> (0%) on raw policy output across 30,000 Common Crawl pages.
+          <code>Pool</code> = post-filter/dedup survivors; <code>DCLM</code>, <code>Edu ≥ 3</code>,
+          <code>HQ-Plus</code>, and <code>mEdu ≥ 3</code> = quality-classifier slices.
+          <code>*</code> marks 95% WARC-clustered CIs excluding 0.
+        </figcaption>
+      </figure>
+
+      <p>
+        On unmodified <code>raw</code> output, the two pipelines disagree across both English and
+        Non-English: English-only WCXB leads Datatrove's educational and HQ slices, while WMB and
+        Neutral lead in NeMo Curator.
+      </p>
+
+      <h3 id="mechanism">Why the two pipelines prefer different policies</h3>
+
+      <p>
+        To see what drives the split, we re-ran all three models with a two-flag
+        <code>preset</code> pass: <code>drop_title=True</code> (strips a leading
+        <code>&lt;h1&gt;</code>) and <code>dedup=True</code> (removes exact duplicate blocks within
+        a page).
+      </p>
+
+      <figure class="figure">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/raw_to_preset_mechanism-dark.png">
+          <img src="assets/raw_to_preset_mechanism.png" alt="raw to preset yield shift and causal decomposition into filter rescue vs classifier flips">
+        </picture>
+        <figcaption>
+          Left: token yield shift from <code>raw</code> (○) to <code>dedup + drop_title</code> (●)
+          vs. <code>trafilatura</code> (0%). Right: net docs gained split into filter-rescued pages
+          (gray) vs. identical surviving pages whose classifier score flipped (color).
+        </figcaption>
+      </figure>
+
+      <p>
+        <strong>Title-line coupling in Datatrove's classifiers:</strong> FineWeb-Edu and
+        FineWeb2-HQ-Plus were trained on plain-text Trafilatura output, which opens directly with
+        body prose. Starting with a short, punctuation-free <code>&lt;h1&gt;</code> nudges
+        borderline pages below the cutoff. As the chart above shows, stripping that first line lifts
+        Neutral (+15.4 pts) and WMB (+13.7 pts) on English Edu — with ~80% of the added docs coming
+        from classifier flips on identical surviving pages (colored bars), while WCXB barely moves
+        (+2.8 pts) because it already drops titles. Because those flips are paired on the exact same
+        pages, the effect holds even though aggregate CIs vs. <code>trafilatura</code> are wide on
+        small slices.
+      </p>
+
+      <p>
+        <strong>Repetition filters (gray bars):</strong> Enabling <code>dedup=True</code> removes
+        repeated blocks inside a page so fewer pages fail pipeline repetition checks. That accounts
+        for the small gray bars across every row — and why even WCXB and Curator edge up +1.7 to
+        +2.8 pts. Together, <code>dedup + drop_title</code> closes most of the Datatrove gap,
+        bringing Neutral close to WCXB on English Edu (+9.8% vs. +12.2%); full <code>preset</code>
+        numbers across every slice are in the tables below.
+      </p>
+
+      <p id="multilingual">
+        <strong>Line-level stopword filtering in NeMo Curator:</strong> Curator's 0.32 stopword
+        filter strips short, noun-heavy lines upstream. That explains why the bottom row above shows
+        almost no title flips — and why WMB beats WCXB on Curator's English Pool (+11.4% vs. +2.7%
+        in the previous chart) even though WCXB keeps <em>more</em> documents. The filter trims
+        WCXB's short product and listing lines while keeping WMB's prose (comments and bios),
+        driving most of the token gap on the exact same shared pages. Datatrove filters whole
+        documents instead, leaving WCXB's pages intact.
+      </p>
+
+      <details class="expander">
+        <summary>Exact per-document decomposition (filter-rescued vs. classifier-flipped)</summary>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr><th>Pipeline &amp; Metric</th><th>Arm</th><th class="num">Token Δ (<code>raw → preset</code>)</th><th class="num">Filter-rescued (docs, tok)</th><th class="num">Classifier-flipped (docs, tok)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td rowspan="3">Datatrove EN <code>Edu ≥ 3</code></td><td>WMB-1497</td><td class="num">-8.2% → +5.5% (+13.7 pt)</td><td class="num">+6 docs (+12.8k)</td><td class="num"><strong>+31 docs</strong> (+32/-1, +33.7k)</td></tr>
+              <tr><td>Neutral-1497</td><td class="num">-5.6% → +9.8% (+15.4 pt)</td><td class="num">+9 docs (+15.4k)</td><td class="num"><strong>+36 docs</strong> (+38/-2, +36.7k)</td></tr>
+              <tr><td>WCXB-1497</td><td class="num">+9.4% → +12.2% (+2.8 pt)</td><td class="num">+4 docs (+9.8k)</td><td class="num">0 docs (+2/-2, -0.5k)</td></tr>
+              <tr><td rowspan="3">FineWeb-2 <code>HQ-Plus</code></td><td>WMB-1497</td><td class="num">+13.8% → +14.8% (+1.0 pt)</td><td class="num">+3 docs (+0.9k)</td><td class="num"><strong>+22 docs</strong> (+49/-27, +12.8k)</td></tr>
+              <tr><td>Neutral-1497</td><td class="num">+4.0% → +8.2% (+4.2 pt)</td><td class="num">+5 docs (+3.7k)</td><td class="num"><strong>+38 docs</strong> (+53/-15, +31.6k)</td></tr>
+              <tr><td>WCXB-1497</td><td class="num">+14.5% → +17.1% (+2.6 pt)</td><td class="num">+6 docs (+2.7k)</td><td class="num">+4 docs (+8/-4, +17.1k)</td></tr>
+              <tr><td rowspan="3">Curator EN <code>Edu ≥ 3</code></td><td>WMB-1497</td><td class="num">+12.1% → +14.5% (+2.4 pt)</td><td class="num">+6 docs (+6.8k)</td><td class="num">+1 doc (+4/-3, +1.8k)</td></tr>
+              <tr><td>Neutral-1497</td><td class="num">+9.6% → +11.6% (+2.0 pt)</td><td class="num">+5 docs (+5.3k)</td><td class="num">+1 doc (+4/-3, +1.5k)</td></tr>
+              <tr><td>WCXB-1497</td><td class="num">+10.1% → +11.8% (+1.7 pt)</td><td class="num">+5 docs (+6.3k)</td><td class="num">-1 doc (+0/-1, -0.8k)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <details class="expander">
+        <summary>Full 30k-page pipeline tables with 95% WARC-clustered CIs (<code>raw</code> &amp; <code>preset</code>, EN &amp; Non-EN)</summary>
+
+        <h3>Datatrove — <code>raw</code> (<code>dedup=False, drop_title=False</code>)</h3>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr><th>Pool / Classifier</th><th class="num">Trafilatura</th><th class="num">WMB-1497</th><th class="num">Neutral-1497</th><th class="num">WCXB-1497</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>EN <code>pool</code></td><td class="num">4,294 docs · 3.41M</td><td class="num">3.88M (<strong>+13.8%</strong> [+10.5, +16.8])</td><td class="num">3.84M (+12.6% [+9.4, +16.0])</td><td class="num">3.83M (+12.5% [+9.2, +16.0])</td></tr>
+              <tr><td>EN <code>DCLM</code></td><td class="num">1,199 docs · 1.31M</td><td class="num">1.41M (+7.8% [+2.7, +12.8])</td><td class="num">1.41M (+7.4% [+2.3, +12.5])</td><td class="num">1.46M (<strong>+11.1%</strong> [+6.0, +16.6])</td></tr>
+              <tr><td>EN <code>Edu ≥ 3</code></td><td class="num">273 docs · 0.33M</td><td class="num">0.30M (-8.2% [-18.8, +2.7])</td><td class="num">0.31M (-5.6% [-16.6, +5.6])</td><td class="num">0.36M (<strong>+9.4%</strong> [+0.1, +19.2])</td></tr>
+              <tr><td>EN <code>DCLM+Edu</code></td><td class="num">180 docs · 0.25M</td><td class="num">0.22M (-9.8% [-21.0, +2.2])</td><td class="num">0.23M (-6.8% [-19.4, +6.3])</td><td class="num">0.28M (<strong>+10.6%</strong> [-2.0, +26.7])</td></tr>
+              <tr><td>Non-EN <code>pool</code></td><td class="num">6,927 docs · 5.92M</td><td class="num">6.90M (<strong>+16.6%</strong> [+14.6, +18.9])</td><td class="num">6.82M (+15.3% [+13.1, +17.7])</td><td class="num">6.84M (+15.5% [+12.5, +18.5])</td></tr>
+              <tr><td>Non-EN <code>HQ-Plus</code></td><td class="num">683 docs · 0.72M</td><td class="num">0.82M (+13.8% [+1.5, +26.8])</td><td class="num">0.75M (+4.0% [-7.9, +16.0])</td><td class="num">0.82M (<strong>+14.5%</strong> [+6.5, +23.0])</td></tr>
+              <tr><td>Non-EN <code>mEdu ≥ 3</code></td><td class="num">451 docs · 0.52M</td><td class="num">0.56M (+6.8% [+2.4, +11.4])</td><td class="num">0.54M (+4.3% [-0.4, +8.6])</td><td class="num">0.57M (<strong>+9.5%</strong> [+5.3, +14.2])</td></tr>
+              <tr><td>Non-EN <code>mDCLM</code></td><td class="num">83 docs · 0.18M</td><td class="num">0.31M (<strong>+73.4%</strong> [+46.8, +113.4])</td><td class="num">0.28M (+59.4% [+32.3, +95.5])</td><td class="num">0.27M (+53.4% [+22.0, +100.4])</td></tr>
+              <tr><td>Non-EN <code>all3</code></td><td class="num">31 docs · 0.04M</td><td class="num">0.04M (+3.5% [-26.7, +52.5])</td><td class="num">0.03M (-7.2% [-45.6, +36.8])</td><td class="num">0.04M (<strong>+22.1%</strong> [-5.5, +70.8])</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Datatrove — <code>preset</code> (<code>dedup=True, drop_title=True</code>)</h3>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr><th>Pool / Classifier</th><th class="num">Trafilatura</th><th class="num">WMB-1497</th><th class="num">Neutral-1497</th><th class="num">WCXB-1497</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>EN <code>pool</code></td><td class="num">4,294 docs · 3.41M</td><td class="num">4.15M (<strong>+21.8%</strong> [+18.2, +25.5])</td><td class="num">4.05M (+18.7% [+15.2, +22.2])</td><td class="num">3.99M (+17.1% [+13.4, +21.0])</td></tr>
+              <tr><td>EN <code>DCLM</code></td><td class="num">1,199 docs · 1.31M</td><td class="num">1.53M (<strong>+16.6%</strong> [+11.2, +22.1])</td><td class="num">1.46M (+11.7% [+6.8, +16.6])</td><td class="num">1.50M (+14.3% [+9.1, +20.0])</td></tr>
+              <tr><td>EN <code>Edu ≥ 3</code></td><td class="num">273 docs · 0.33M</td><td class="num">0.34M (+5.5% [-2.5, +14.0])</td><td class="num">0.36M (+9.8% [-0.4, +21.2])</td><td class="num">0.37M (<strong>+12.2%</strong> [+2.1, +22.7])</td></tr>
+              <tr><td>EN <code>DCLM+Edu</code></td><td class="num">180 docs · 0.25M</td><td class="num">0.26M (+3.7% [-4.9, +13.2])</td><td class="num">0.27M (+7.2% [-4.1, +19.9])</td><td class="num">0.29M (<strong>+14.7%</strong> [+0.4, +32.5])</td></tr>
+              <tr><td>Non-EN <code>pool</code></td><td class="num">6,927 docs · 5.92M</td><td class="num">6.94M (<strong>+17.3%</strong> [+15.1, +19.7])</td><td class="num">6.82M (+15.2% [+12.9, +17.7])</td><td class="num">6.88M (+16.3% [+13.2, +19.5])</td></tr>
+              <tr><td>Non-EN <code>HQ-Plus</code></td><td class="num">683 docs · 0.72M</td><td class="num">0.82M (+14.8% [+4.6, +26.3])</td><td class="num">0.78M (+8.2% [-2.5, +19.5])</td><td class="num">0.84M (<strong>+17.1%</strong> [+7.9, +27.1])</td></tr>
+              <tr><td>Non-EN <code>mEdu ≥ 3</code></td><td class="num">451 docs · 0.52M</td><td class="num">0.56M (+7.6% [+3.5, +11.9])</td><td class="num">0.55M (+6.4% [+2.2, +10.3])</td><td class="num">0.57M (<strong>+10.0%</strong> [+5.9, +14.6])</td></tr>
+              <tr><td>Non-EN <code>mDCLM</code></td><td class="num">83 docs · 0.18M</td><td class="num">0.32M (<strong>+80.2%</strong> [+49.6, +128.0])</td><td class="num">0.28M (+58.1% [+31.3, +93.6])</td><td class="num">0.27M (+53.5% [+21.9, +100.7])</td></tr>
+              <tr><td>Non-EN <code>all3</code></td><td class="num">31 docs · 0.04M</td><td class="num">0.04M (+2.6% [-27.8, +52.4])</td><td class="num">0.03M (-6.8% [-44.5, +37.6])</td><td class="num">0.04M (<strong>+22.4%</strong> [-4.9, +71.2])</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>NeMo Curator 1.4.0 — <code>raw</code> (<code>dedup=False, drop_title=False</code>)</h3>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr><th>Pool / Classifier</th><th class="num">Trafilatura</th><th class="num">WMB-1497</th><th class="num">Neutral-1497</th><th class="num">WCXB-1497</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>EN <code>pool</code></td><td class="num">5,464 docs · 3.74M</td><td class="num">4.16M (<strong>+11.4%</strong> [+8.4, +14.1])</td><td class="num">3.92M (+4.9% [+1.6, +8.2])</td><td class="num">3.84M (+2.7% [-0.1, +5.5])</td></tr>
+              <tr><td>EN <code>DCLM</code></td><td class="num">1,679 docs · 1.51M</td><td class="num">1.72M (<strong>+13.7%</strong> [+10.3, +17.3])</td><td class="num">1.64M (+8.9% [+4.9, +13.1])</td><td class="num">1.62M (+7.7% [+3.6, +11.6])</td></tr>
+              <tr><td>EN <code>Edu ≥ 3</code></td><td class="num">319 docs · 0.33M</td><td class="num">0.37M (<strong>+12.1%</strong> [+3.9, +22.8])</td><td class="num">0.36M (+9.6% [+0.6, +20.5])</td><td class="num">0.36M (+10.1% [+1.3, +21.5])</td></tr>
+              <tr><td>EN <code>DCLM+Edu</code></td><td class="num">227 docs · 0.27M</td><td class="num">0.29M (<strong>+9.5%</strong> [+1.0, +20.4])</td><td class="num">0.28M (+6.8% [-3.2, +18.9])</td><td class="num">0.28M (+6.5% [-2.3, +19.4])</td></tr>
+              <tr><td>Non-EN <code>pool</code></td><td class="num">6,649 docs · 4.80M</td><td class="num">5.08M (<strong>+5.7%</strong> [+4.5, +7.0])</td><td class="num">5.02M (+4.5% [+2.9, +6.2])</td><td class="num">4.99M (+3.9% [+2.0, +5.8])</td></tr>
+              <tr><td>Non-EN <code>HQ-Plus</code></td><td class="num">720 docs · 0.67M</td><td class="num">0.72M (+7.6% [-0.1, +16.6])</td><td class="num">0.73M (<strong>+9.2%</strong> [+1.3, +18.1])</td><td class="num">0.70M (+5.4% [-2.1, +13.7])</td></tr>
+              <tr><td>Non-EN <code>mEdu ≥ 3</code></td><td class="num">485 docs · 0.52M</td><td class="num">0.55M (+6.1% [+1.8, +10.7])</td><td class="num">0.55M (<strong>+6.5%</strong> [+2.9, +10.4])</td><td class="num">0.54M (+4.3% [+0.3, +8.4])</td></tr>
+              <tr><td>Non-EN <code>mDCLM</code></td><td class="num">66 docs · 0.17M</td><td class="num">0.21M (<strong>+28.3%</strong> [+1.8, +72.0])</td><td class="num">0.21M (+25.6% [-5.2, +73.5])</td><td class="num">0.19M (+10.7% [-16.7, +53.1])</td></tr>
+              <tr><td>Non-EN <code>all3</code></td><td class="num">27 docs · 0.02M</td><td class="num">0.02M (+9.6% [-16.4, +81.3])</td><td class="num">0.03M (<strong>+17.4%</strong> [-4.0, +81.3])</td><td class="num">0.02M (+9.3% [-7.0, +56.6])</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>NeMo Curator 1.4.0 — <code>preset</code> (<code>dedup=True, drop_title=True</code>)</h3>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr><th>Pool / Classifier</th><th class="num">Trafilatura</th><th class="num">WMB-1497</th><th class="num">Neutral-1497</th><th class="num">WCXB-1497</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>EN <code>pool</code></td><td class="num">5,462 docs · 3.74M</td><td class="num">4.27M (<strong>+14.3%</strong> [+11.6, +17.1])</td><td class="num">3.99M (+6.9% [+4.3, +9.5])</td><td class="num">3.92M (+4.9% [+2.5, +7.5])</td></tr>
+              <tr><td>EN <code>DCLM</code></td><td class="num">1,679 docs · 1.51M</td><td class="num">1.76M (<strong>+16.4%</strong> [+13.0, +20.1])</td><td class="num">1.69M (+11.8% [+8.3, +15.6])</td><td class="num">1.66M (+10.2% [+6.1, +14.2])</td></tr>
+              <tr><td>EN <code>Edu ≥ 3</code></td><td class="num">319 docs · 0.33M</td><td class="num">0.37M (<strong>+14.5%</strong> [+5.7, +25.9])</td><td class="num">0.36M (+11.6% [+2.2, +23.6])</td><td class="num">0.36M (+11.8% [+2.3, +23.6])</td></tr>
+              <tr><td>EN <code>DCLM+Edu</code></td><td class="num">227 docs · 0.27M</td><td class="num">0.30M (<strong>+12.2%</strong> [+3.5, +23.9])</td><td class="num">0.29M (+9.0% [-1.2, +21.7])</td><td class="num">0.29M (+8.1% [-1.3, +21.2])</td></tr>
+              <tr><td>Non-EN <code>pool</code></td><td class="num">6,650 docs · 4.80M</td><td class="num">5.15M (<strong>+7.3%</strong> [+6.1, +8.5])</td><td class="num">5.06M (+5.4% [+3.7, +7.1])</td><td class="num">5.05M (+5.1% [+3.4, +6.9])</td></tr>
+              <tr><td>Non-EN <code>HQ-Plus</code></td><td class="num">720 docs · 0.67M</td><td class="num">0.73M (+9.1% [+1.6, +17.6])</td><td class="num">0.74M (<strong>+10.3%</strong> [+3.0, +18.6])</td><td class="num">0.71M (+6.7% [-1.1, +15.2])</td></tr>
+              <tr><td>Non-EN <code>mEdu ≥ 3</code></td><td class="num">485 docs · 0.52M</td><td class="num">0.55M (<strong>+6.5%</strong> [+2.2, +11.2])</td><td class="num">0.55M (+6.4% [+2.9, +10.2])</td><td class="num">0.54M (+4.7% [+0.7, +9.0])</td></tr>
+              <tr><td>Non-EN <code>mDCLM</code></td><td class="num">66 docs · 0.17M</td><td class="num">0.22M (<strong>+28.6%</strong> [+2.4, +72.3])</td><td class="num">0.21M (+26.2% [-4.6, +74.4])</td><td class="num">0.19M (+10.6% [-16.8, +53.0])</td></tr>
+              <tr><td>Non-EN <code>all3</code></td><td class="num">27 docs · 0.02M</td><td class="num">0.03M (+10.9% [-17.1, +82.1])</td><td class="num">0.03M (<strong>+18.4%</strong> [-3.3, +79.4])</td><td class="num">0.02M (+9.0% [-7.6, +56.0])</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <h2 id="open-question">5. Conclusion</h2>
+
+      <p>
+        Neither HTML benchmarks nor downstream pre-training pipelines are neutral judges of
+        extraction quality. Benchmarks score how closely an extractor matches a specific labeling
+        policy — so a 4–10 point F1 gap often reflects how a dataset treats product grids, listings,
+        or <code>&lt;h1&gt;</code> titles rather than extraction errors.
+      </p>
+
+      <p>
+        Downstream pipelines have the same coupling. Quality classifiers aren't "wrong," but they
+        are calibrated to the extractor they were trained on: swapping an extractor inside a
+        Trafilatura-based pipeline can swing proxy scores by double digits just from keeping or
+        dropping <code>&lt;h1&gt;</code>, while line-level filters like NeMo Curator's stopword
+        threshold strip non-prose fields that document-level pipelines keep. Proxy yields alone
+        can't tell us which extraction policy actually trains a better model.
+      </p>
+
+      <p>
+        The real test is a <strong>token-matched 1B–3B cooldown (5B–10B tokens) or from-scratch
+        ablation</strong> on identical WARCs, filters, and seeds. If you run pre-training data
+        pipelines or have compute for a joint 1B–3B ablation, I would appreciate it if you reached
+        out.
+      </p>
+
+      <details class="expander">
+        <summary>Scope limits &amp; caveats</summary>
+        <ul>
+          <li><strong>Single seed &amp; fixed budget:</strong> One run per arm (<code>seed = 0</code>, <code>n = 1,497</code>) to match WCXB <code>dev</code> exactly.</li>
+          <li><strong>Language scope:</strong> WCXB <code>dev</code> is English-only; Non-English results measure cross-lingual transfer vs. multilingual training.</li>
+          <li><strong>Proxy classifiers only:</strong> <code>DCLM</code>, <code>FineWeb-Edu</code>, <code>HQ-Plus</code>, <code>mEdu</code>, and <code>mDCLM</code> are upstream proxies, not trained LLM benchmarks.</li>
+          <li><strong>Reproducibility:</strong> <code>policy-wcxb.yaml</code> and <code>policy-wmb-1497.yaml</code> reproduce both public arms in <a href="https://github.com/koivualeksi/htmlsift-research" target="_blank" rel="noopener"><code>htmlsift-research</code></a>; <code>Neutral-1497</code> uses a private multilingual annotation set.</li>
+        </ul>
+      </details>
+    </article>
+
+    <footer class="footer">
+      <span><a href="../../">Aleksi Koivu</a></span>
+    </footer>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ol>
+      <li><a href="#problem">1. Where policies disagree</a></li>
+      <li><a href="#setup">2. Setup</a></li>
+      <li><a href="#benchmarks">3. Cross-benchmark scores</a></li>
+      <li><a href="#pipelines">4. FineWeb &amp; Curator</a></li>
+      <li><a href="#open-question">5. Conclusion</a></li>
+    </ol>
+  </aside>
+  </div>
+
+  <script>
+    (function () {
+      const tabs = Array.from(document.querySelectorAll('[data-pv-tab]'));
+      const panels = Array.from(document.querySelectorAll('[data-pv-panel]'));
+      const selectTab = (id) => {
+        tabs.forEach(t => t.classList.toggle('active', t.getAttribute('data-pv-tab') === id));
+        panels.forEach(p => p.classList.toggle('active', p.getAttribute('data-pv-panel') === id));
+      };
+      tabs.forEach(btn => {
+        btn.addEventListener('click', () => selectTab(btn.getAttribute('data-pv-tab')));
+      });
+      document.querySelectorAll('[data-pv-jump]').forEach(link => {
+        link.addEventListener('click', () => selectTab(link.getAttribute('data-pv-jump')));
+      });
+
+      // Highlight lines where the 3 models disagree (kept vs drop)
+      panels.forEach(panel => {
+        const byLn = new Map();
+        panel.querySelectorAll('.pv-line').forEach(el => {
+          const ln = el.querySelector('.pv-ln')?.textContent?.trim();
+          if (!ln) return;
+          if (!byLn.has(ln)) byLn.set(ln, []);
+          byLn.get(ln).push(el);
+        });
+        byLn.forEach(els => {
+          const states = new Set(els.map(e => e.classList.contains('kept')));
+          if (states.size > 1) els.forEach(e => e.classList.add('is-diff'));
+        });
+      });
+
+      const links = Array.from(document.querySelectorAll('.toc a'));
+      const sections = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      if (!sections.length || !('IntersectionObserver' in window)) return;
+      const setActive = (id) => {
+        links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + id));
+      };
+      setActive(sections[0].id);
+      const obs = new IntersectionObserver((entries) => {
+        const visible = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) setActive(visible[0].target.id);
+      }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+      sections.forEach(s => obs.observe(s));
+    })();
+  </script>
+</body>
+</html>

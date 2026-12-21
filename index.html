@@ -28,7 +28,7 @@
         <a href="https://huggingface.co/koivualeksi" target="_blank" rel="noopener">Hugging Face</a>
         <a href="https://www.linkedin.com/in/aleksikoivu/" target="_blank" rel="noopener">LinkedIn</a>
         <a href="https://x.com/koivualeksi" target="_blank" rel="noopener">X</a>
-        <a href="#writing">Writing</a>
+        <a href="#writing">Writings</a>
       </nav>
     </header>
 
@@ -94,15 +94,31 @@
             <span aria-hidden="true">·</span>
             <a href="https://pypi.org/project/htmlsift/" target="_blank" rel="noopener">PyPI</a>
             <span aria-hidden="true">·</span>
-            <a href="blog/htmlsift-pipelines/">Technical Blog Post</a>
+            <a href="blog/htmlsift-pipelines/">Pipelines Writeup</a>
+            <span aria-hidden="true">·</span>
+            <a href="blog/main-content-is-a-policy/">Policy Note</a>
           </div>
         </div>
       </article>
     </section>
 
     <section class="section" id="writing">
-      <h2>Writing</h2>
+      <h2>Writings</h2>
       <div class="project-list">
+        <a class="project-item" href="blog/main-content-is-a-policy/">
+          <div class="project-head">
+            <span class="project-title prose-title">Main Content Is a Policy: Why HTML Benchmarks and Pre-Training Pipelines Disagree</span>
+            <span class="meta">Dec 2026</span>
+          </div>
+          <p>
+            Controlled 3-way ablation (<code>n = 1,497</code>) training the same model on WMB,
+            Neutral, and WCXB labels — showing why benchmarks split by 4–10 F1 points, why
+            Datatrove and NeMo Curator disagree on the best extractor across 30,000 Common Crawl
+            pages, and how <code>&lt;h1&gt;</code> classifier coupling and line-level stopword
+            filters drive the gap.
+          </p>
+        </a>
+
         <a class="project-item" href="blog/htmlsift-pipelines/">
           <div class="project-head">
             <span class="project-title prose-title">Fast ML HTML Extraction on CPU: Testing htmlsift in FineWeb &amp; NeMo Curator</span>
@@ -172,8 +188,7 @@
     </section>
 
     <footer class="footer">
-      <span>Aleksi Koivu · Switzerland / Finland</span>
-      <a href="mailto:koivu.aleksi@gmail.com">koivu.aleksi@gmail.com</a>
+      <span>Aleksi Koivu</span>
     </footer>
   </main>
 </body>
