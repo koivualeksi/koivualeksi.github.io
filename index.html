@@ -45,41 +45,42 @@
             </svg>
             <h3>htmlsift</h3>
           </div>
-          <span class="meta">Apache-2.0 · CPU ONNX · 43 MB</span>
+          <span class="meta">Apache-2.0 · Pure NumPy · 4.7 MB</span>
         </div>
         <p>
           A small, neutral-trained neural HTML main-content extractor — a fast drop-in upgrade
           over heuristic extractors (Trafilatura, Readability, Resiliparse) for general web
-          extraction, RAG, and LLM pre-training pipelines. Ships a 43 MB int8 ONNX model
-          (<code>mini</code>, CPU, <code>lxml</code>-only) and a 311M GPU/CPU encoder
-          (<code>base</code>).
+          extraction, RAG, and LLM pre-training pipelines. Ships a 4.7 MB int4 pure-NumPy model
+          (<code>mini</code>, CPU, <code>lxml</code>-only, zero PyTorch/ONNX deps, ~80 MB RSS) and
+          a 311M GPU/CPU encoder (<code>base</code>).
         </p>
 
         <dl class="metrics">
           <div>
             <dt>CPU Latency (1 thread)</dt>
-            <dd>~33 ms/pg</dd>
+            <dd>~24 ms/pg</dd>
           </div>
           <div>
             <dt>FineWeb Yield (8k-cap)</dt>
-            <dd>+20.3% tok</dd>
+            <dd>+16.0% tok</dd>
           </div>
           <div>
             <dt>WCXB Test Word-F1</dt>
-            <dd>0.8680</dd>
+            <dd>0.8903</dd>
           </div>
           <div>
             <dt>WMB 7,809 ROUGE-5</dt>
-            <dd>0.8461</dd>
+            <dd>0.8542</dd>
           </div>
         </dl>
 
         <p class="note">
-          Evaluated zero-shot across public extraction benchmarks (WebMainBench, WCXB, DAnIEL) and
-          on 30,000 Common Crawl pages (<code>CC-MAIN-2026-43</code>) inside unmodified
-          <code>datatrove</code> (1.95× faster than Trafilatura) and
-          <code>NVIDIA NeMo Curator</code> (1.55× faster, +13–20% higher English DCLM/Edu token
-          yield). Open to partnering on a 1B–3B token-matched downstream ablation.
+          Evaluated zero-shot across public extraction benchmarks (WebMainBench 7,809 &amp; 545,
+          WCXB Dev/Test, DAnIEL 5-lang: 0.8951) and on 30,000 Common Crawl pages
+          (<code>CC-MAIN-2026-43</code>) inside unmodified <code>datatrove</code> (1.60× faster
+          than Trafilatura, +10.0% EN DCLM, +15.0% FineWeb-2 tokens) and
+          <code>NVIDIA NeMo Curator</code> (1.35× faster, 65.2% EN survival, +11.9% DCLM). Open to
+          partnering on a 1B–3B token-matched downstream ablation.
         </p>
 
         <div class="card-actions">
@@ -181,8 +182,8 @@
         </li>
         <li>
           <strong>Model training &amp; efficient inference:</strong> PyTorch, Hugging Face
-          Transformers, PEFT (QLoRA), distillation, ONNX Runtime &amp; int8 quantization
-          (PTQ/QAT), and reproducible evaluation harnesses.
+          Transformers, PEFT (QLoRA), distillation, int4/int8 quantization (PTQ/QAT) &amp; ONNX Runtime,
+          and reproducible evaluation harnesses.
         </li>
       </ul>
     </section>
